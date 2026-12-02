@@ -65,7 +65,8 @@ def collect_now(
 ):
     outcomes = container.collect_all(auto_renew=auto_renew, wait_for_renewal=False)
     successes = sum(1 for outcome in outcomes if outcome.ok)
-    failed_outcomes = [outcome for outcome in outcomes if not outcome.ok]
+    partials = [outcome for outcome in outcomes if outcome.partial]
+    failed_outcomes = [outcome for outcome in outcomes if not outcome.ok and not outcome.partial]
     renewal_watch = _renewal_watch(outcomes)
     attention = [
         outcome
@@ -83,7 +84,14 @@ def collect_now(
             message = f"Sessão expirada em {names}. Renovando conexão em segundo plano…"
         kind = "warning"
     elif not outcomes:
-        message = "Nenhuma seguradora ativa para coletar."
+        message = "Nenhuma seguradora pronta para coletar."
+        kind = "warning"
+    elif partials:
+        details = [f"{successes} sucesso(s)"]
+        if failed_outcomes:
+            details.append(f"{len(failed_outcomes)} falha(s)")
+        details.append(f"{len(partials)} coleta(s) parcial(is)")
+        message = f"Coleta concluída: {', '.join(details)}. Detalhes abaixo."
         kind = "warning"
     elif failed_outcomes:
         message = (
@@ -130,6 +138,9 @@ def collect_one(
     )
     if outcome.renewal_started:
         message = f"Sessão expirada em {outcome.insurer_name}. Renovando conexão em segundo plano…"
+        kind = "warning"
+    elif outcome.partial:
+        message = f"Coleta parcial: {outcome.insurer_name}. Detalhes abaixo."
         kind = "warning"
     elif outcome.ok:
         message = f"Coleta concluída: {outcome.insurer_name}."

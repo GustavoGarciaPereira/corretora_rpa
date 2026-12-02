@@ -68,7 +68,7 @@
 * **Falha explícita:** falha de coleta nunca pode ser exibida como ausência de pendências. Resultados parciais devem ser identificados como tais.
 * **Descarte:** a mudança para Descartada exige justificativa registrada e não reabre automaticamente se a parcela reaparecer; o caso deve ser sinalizado.
 * **Acesso:** operadores e gestores visualizam toda a carteira; produtores visualizam apenas seus clientes. Toda alteração deve ser auditável.
-* **Privacidade:** CPF e demais dados pessoais devem ser mascarados quando não essenciais, com controle de acesso e retenção definida.
+* **Privacidade:** CPF e demais dados pessoais devem ser mascarados quando não essenciais, com controle de acesso e retenção definida. As evidências de coleta são expurgadas após 90 dias por padrão (`EVIDENCE_RETENTION_DAYS`).
 * **Somente leitura:** nenhuma ação financeira ou alteração de apólice pode ser executada pela solução.
 * **Nova seguradora:** só pode ser ativada após validação de coleta e deve aparecer no painel de saúde com seu status.
 

@@ -1,3 +1,4 @@
+from .adapter_fetch_result import AdapterFetchResult
 from .adapter_manifest import AdapterManifest
 from .collection_run import CollectionRun
 from .installment import INSTALLMENT_KEY, Installment, installment_key
@@ -9,6 +10,7 @@ from .policy import Policy
 from .raw_installment import RawInstallment
 
 __all__ = [
+    "AdapterFetchResult",
     "AdapterManifest",
     "CollectionRun",
     "INSTALLMENT_KEY",

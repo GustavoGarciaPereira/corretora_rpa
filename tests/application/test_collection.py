@@ -110,3 +110,84 @@ def test_collect_all_com_plugin_demo_real(container, store) -> None:
     assert len(outcomes) == 1
     assert outcomes[0].ok
     assert outcomes[0].items_found == 5
+
+
+class MultiProvider(AdapterProvider):
+    def __init__(self, adapters: list[InsurerAdapter]) -> None:
+        self.adapters = {adapter.manifest.slug: adapter for adapter in adapters}
+
+    def get(self, slug: str) -> InsurerAdapter:
+        return self.adapters[slug]
+
+    def has(self, slug: str) -> bool:
+        return slug in self.adapters
+
+    def manifests(self):
+        return [adapter.manifest for adapter in self.adapters.values()]
+
+
+def test_collect_all_coleta_somente_plugins_ready(container, store) -> None:
+    adapters = []
+    for slug, status in (
+        ("ready", "ready"),
+        ("discovery", "discovery"),
+        ("disabled", "disabled"),
+    ):
+        adapter = StaticAdapter([])
+        adapter.manifest = AdapterManifest(
+            slug=slug,
+            name=slug.title(),
+            version="0.1.0",
+            status=status,
+        )
+        adapters.append(adapter)
+        store.create_insurer(slug, slug.title(), slug)
+
+    service = CollectionService(
+        store=store,
+        provider=MultiProvider(adapters),
+        evidence=container.evidence,
+        clock=container.clock,
+    )
+
+    outcomes = service.collect_all()
+
+    assert [outcome.insurer_slug for outcome in outcomes] == ["ready"]
+
+
+def test_collect_all_ignora_plugin_discovery(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+
+    outcomes = container.collection_service(store).collect_all()
+
+    assert [outcome.insurer_slug for outcome in outcomes] == ["demo"]
+
+
+def test_coleta_manual_de_discovery_e_permitida_com_aviso(container, caplog) -> None:
+    caplog.set_level(
+        "WARNING",
+        logger="corretor.application.services.collection_service",
+    )
+
+    outcome = container.collect("bradesco", auto_renew=False)
+
+    assert outcome.status is RunStatus.NEEDS_ATTENTION
+    assert "coleta manual de plugin em descoberta: bradesco" in caplog.text
+
+
+def test_plugin_disabled_e_bloqueado_na_coleta_explicita(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticAdapter([])
+    adapter.manifest = AdapterManifest(
+        slug="demo",
+        name="Demo",
+        version="0.1.0",
+        status="disabled",
+    )
+    service = service_for(container, store, adapter)
+
+    outcome = service.collect("demo")
+
+    assert outcome.status is RunStatus.FAILED
+    assert "desativado" in outcome.error

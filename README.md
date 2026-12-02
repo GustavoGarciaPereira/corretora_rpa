@@ -4,15 +4,17 @@ Monitoramento diário de **parcelas pendentes** nas seguradoras, com painel
 consolidado, workflow de tratamento e arquitetura plug-and-play para novos
 portais.
 
-> **Status:** fase 0 concluída. Painel FastAPI + Jinja/HTMX, loader de plugins,
-> adapter demo, CLI e testes verdes. O plugin **Bradesco** coleta **Propostas
-> Pendentes**. A **API oficial** (OAuth2/JWT) está implementada, mas o onboarding
-> comercial está em **standby**; a operação atual usa o fallback HTML com sessão
-> assistida. A página `/sessions` mostra o status e permite **renovar a sessão
-> pelo navegador**, salvando o `state.json` automaticamente. **Parcelas em
-> Atraso** está implementado, mas desativado por flag; falta o adapter Allianz.
-> **Próximo marco:** consolidar o Bradesco em produção assistida e endurecer
-> segurança/LGPD antes de ampliar a cobertura (Etapa 1 do plano).
+> **Status:** Etapa 0 concluída; Etapa 1 em andamento. Painel FastAPI +
+> Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O plugin
+> **Bradesco** coleta **Propostas Pendentes**. A **API oficial** (OAuth2/JWT)
+> está implementada, mas o onboarding comercial está em **standby**; a operação
+> atual usa o fallback HTML com sessão assistida. A página `/sessions` mostra o
+> status e permite **renovar a sessão pelo navegador**, salvando o `state.json`
+> automaticamente. **Parcelas em Atraso** está implementado, mas desativado por
+> flag. A coleta automática já respeita o status do manifest, roda em dias úteis,
+> distingue `PARTIAL` por fonte, expurga evidências após 90 dias e restringe
+> `/sessions` ao loopback. **Próximo marco:** concluir o modo sombra de 3 dias
+> úteis, promover o Bradesco para `ready` e só então iniciar a Allianz.
 
 ## Documentos
 
@@ -20,6 +22,7 @@ portais.
 |---|---|
 | [`docs/PRD.md`](docs/PRD.md) | Fonte da verdade de produto: problema, escopo, regras, critérios de aceitação e UX |
 | [`docs/PLANO.md`](docs/PLANO.md) | Passo a passo de execução, estimativas e critérios de aceite por etapa |
+| [`docs/BACKLOG-INTEGRACOES.md`](docs/BACKLOG-INTEGRACOES.md) | Backlog de integração das plataformas de seguradoras: ondas, critérios e checklist por portal |
 | [`AGENTS.md`](AGENTS.md) | Guia de engenharia: Clean Architecture, plugins, segurança e convenções |
 | [`docs/UX-REVIEW.md`](docs/UX-REVIEW.md) | Revisão de UX/UI e plano de melhorias para múltiplas seguradoras |
 
@@ -171,6 +174,12 @@ O modo é escolhido por `BRADESCO_MODE=auto|api|html`. Em `auto`, usa a API
 quando as credenciais estão configuradas; caso contrário, usa o HTML. Nenhuma
 senha do portal fica no projeto; o segredo da API deve vir do cofre/keyring.
 
+A coleta automática (scheduler e "Coletar agora" global) considera apenas
+plugins `ready`; enquanto o manifest do Bradesco for `discovery`, ele fica fora
+da rotina. A coleta manual por slug continua permitida para homologação. Com
+Propostas e Parcelas habilitadas, uma falha em uma fonte gera `PARTIAL` e não
+regulariza pendências do tipo que não foi verificado.
+
 ### Login automático em background
 
 Com as credenciais no cofre, a página `/sessions` mostra **Tentar login
@@ -258,6 +267,7 @@ Acesse `http://127.0.0.1:8000`.
 uv run python -m corretor.cli collect all
 uv run python -m corretor.cli collect bradesco
 uv run python -m corretor.cli mark-overdue
+uv run python -m corretor.cli purge-evidence
 uv run python -m corretor.cli plugins
 uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
@@ -265,9 +275,10 @@ uv run ruff check . && uv run ruff format --check .
 
 ### Configuração (`.env`)
 
-`DATABASE_URL`, `EVIDENCE_DIR`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
-`SCHEDULER_MINUTE`, `TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`,
-`SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
+`DATABASE_URL`, `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`,
+`SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`,
+`STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
+`SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,
 `BRADESCO_MODE`, `BRADESCO_API_BASE_URL`, `BRADESCO_API_TOKEN_URL`,
@@ -288,9 +299,13 @@ uv run ruff check . && uv run ruff format --check .
   projeto.
 - Segredos apenas em variáveis de ambiente/cofre; `.env` e `data/` não vão para
   o Git.
-- Dados de segurados são pessoais: seeds e fixtures são fictícios. O
-  mascaramento de CPF e a retenção de evidências estão previstos na Etapa 1 do
-  plano e **ainda não estão implementados**.
+- Dados de segurados são pessoais: seeds e fixtures são fictícios. O domínio
+  não persiste CPF; nomes e demais dados necessários ficam nas evidências, que
+  são expurgadas após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias).
+- `/sessions` e as rotas de renovação exigem **loopback** por padrão
+  (`SESSION_RENEWAL_LOCAL_ONLY=true`). O `POST /collect` também pode iniciar
+  renovação automática; a autenticação da Etapa 2 é o pré-requisito para expor
+  o painel à equipe.
 - A solução é read-only: não paga, não emite boleto e não altera apólices.
 - Não contorna MFA/captcha; quando necessário, a coleta aguarda intervenção
   humana.

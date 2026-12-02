@@ -23,10 +23,7 @@ def _attr(row: Tag, name: str) -> str:
     return str(value).strip()
 
 
-def _text(row: Tag, selector: str) -> str:
-    cell = row.select_one(selector)
-    if cell is None:
-        return ""
+def _cell_text(cell: Tag) -> str:
     return " ".join(cell.get_text(" ", strip=True).split())
 
 
@@ -55,16 +52,24 @@ def _amount_cents(value: str) -> int:
 
 
 def _due_date(row: Tag) -> date:
-    text = _text(row, "td.td-data-vencimento")
-    if text:
-        return _parse_date(text, "vencimento da 1ª parcela")
+    explicit = _attr(row, "data-vencimento")
+    if explicit:
+        return _parse_date(explicit, "vencimento da 1ª parcela")
 
-    # fallback: data-order do td-vencimento em epoch milissegundos
-    cell = row.select_one("td.td-vencimento")
-    if cell is not None:
+    order_values: list[int] = []
+    for cell in row.find_all("td"):
+        text = _cell_text(cell)
+        if "vencimento" in text.lower():
+            match = DATE_RE.search(text)
+            if match:
+                return datetime.strptime(match.group(0), "%d/%m/%Y").date()
         order = str(cell.attrs.get("data-order", "")).strip()
         if order.isdigit():
-            return datetime.fromtimestamp(int(order) / 1000, tz=UTC).date()
+            order_values.append(int(order))
+
+    # fallback: data-order em epoch milissegundos (maior data da linha)
+    if order_values:
+        return datetime.fromtimestamp(max(order_values) / 1000, tz=UTC).date()
 
     raise ValidationError("proposta sem data de vencimento")
 
@@ -93,16 +98,21 @@ def _alerts(row: Tag) -> str:
     return "; ".join(alerts)
 
 
+def _amount_from_cells(row: Tag) -> str:
+    for cell in row.find_all("td"):
+        match = MONEY_RE.search(_cell_text(cell))
+        if match:
+            return match.group(1)
+    return "0"
+
+
 def map_proposal_row(row: Tag) -> RawInstallment:
     insured_name = _attr(row, "data-nome-segurado") or _attr(row, "data-nome-segurado-formatado")
     if not insured_name:
         raise ValidationError("proposta sem nome do proponente")
 
     due_date = _due_date(row)
-    amount = _attr(row, "data-valor-primeira-parcela")
-    if not amount:
-        match = MONEY_RE.search(_text(row, "td.td-vencimento"))
-        amount = match.group(1) if match else "0"
+    amount = _attr(row, "data-valor-primeira-parcela") or _amount_from_cells(row)
 
     branch = _attr(row, "data-especialidade") or _attr(row, "data-ramo") or "Proposta"
     producer = _attr(row, "data-corretor") or _attr(row, "data-nome-corretor")

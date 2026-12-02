@@ -13,16 +13,19 @@ parcela esquecida pode deixar o cliente sem cobertura e gerar perda de comissão
 novidades, listar no painel e registrar evidências. Alertas externos e
 integração com ERP/CRM ficam para fases posteriores.
 
-**Estado em 2026-11-06:** etapa 0 concluída. Painel FastAPI + Jinja/HTMX,
-loader de plugins, adapter demo, CLI e testes verdes. O plugin Bradesco tem
-**adapter da API oficial** de Propostas Pendentes (OAuth2/JWT), mas o onboarding
-comercial está em **standby**; a operação usa o **fallback HTML** com sessão
-assistida. A página `/sessions` permite renovação manual e **tentativa de login
-automático** com credenciais no keyring/Vault; se houver captcha/MFA, cai no
-manual. A coleta de **Parcelas em Atraso** está implementada, mas desativada por
-`BRADESCO_COLLECT_PARCELAS=false`; falta Allianz/receita declarativa.
-**Próximo marco:** fechar o Bradesco em produção assistida e endurecer
-segurança/LGPD antes de ampliar a cobertura (Etapa 1 do `docs/PLANO.md`).
+**Estado em 2026-12-01:** etapa 0 concluída; etapa 1 em andamento. Painel
+FastAPI + Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O
+plugin Bradesco tem **adapter da API oficial** de Propostas Pendentes
+(OAuth2/JWT), mas o onboarding comercial está em **standby**; a operação usa o
+**fallback HTML** com sessão assistida. A página `/sessions` permite renovação
+manual e **tentativa de login automático** com credenciais no keyring/Vault; se
+houver captcha/MFA, cai no manual. A coleta de **Parcelas em Atraso** está
+implementada, mas desativada por `BRADESCO_COLLECT_PARCELAS=false`. A coleta
+automática respeita o status do manifest, roda em dias úteis, distingue
+`PARTIAL` por fonte, expurga evidências após `EVIDENCE_RETENTION_DAYS` (padrão
+90 dias) e restringe `/sessions` ao loopback. **Próximo marco:** concluir o modo
+sombra de 3 dias úteis, promover o Bradesco para `ready` e só então iniciar a
+Allianz (Etapa 1 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 
@@ -38,6 +41,7 @@ segurança/LGPD antes de ampliar a cobertura (Etapa 1 do `docs/PLANO.md`).
 |---|---|
 | `docs/PRD.md` | **Fonte da verdade de produto**: problema, escopo, regras, critérios de aceitação e UX |
 | `docs/PLANO.md` | Passo a passo de execução, entregas, estimativas e critérios de aceite por etapa |
+| `docs/BACKLOG-INTEGRACOES.md` | Backlog de integração das plataformas de seguradoras, com habilitadores, ondas e checklist de onboarding |
 | `AGENTS.md` | Guia de engenharia: arquitetura, convenções, segurança e comandos |
 | `ideia_fluxo.txt` | Contexto original da dor (histórico) |
 | `links.txt` | Portais e acessos — **sensível, não copiar para código/docs** |
@@ -281,10 +285,11 @@ def create_adapter(manifest: AdapterManifest, context: PluginContext) -> DemoAda
 - Valida `manifest.yaml`, unicidade de `slug` e o contrato `create_adapter`.
 - Plugin quebrado **não derruba a plataforma**: entra em `errors` e aparece em
   `/plugins` com status de erro.
-- `status: discovery|disabled` não é coletado automaticamente.
+- `status: discovery|disabled` não é coletado automaticamente; `discovery`
+  pode ser coletado manualmente por slug com aviso, `disabled` é bloqueado.
 - Novo plugin não pode alterar `domain`, `application` ou `infrastructure`.
 - Contrato coberto por teste em `tests/plugins/`; todo plugin deve passá-lo.
-- Receita declarativa (`mode: recipe`) entra na fase 1; o loader já reserva o
+- Receita declarativa (`mode: recipe`) entra na Etapa 3; o loader já reserva o
   campo.
 
 ### Resiliência a mudança de HTML
@@ -380,6 +385,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   com evento “não consta na coleta de <data>”.
 - Execução falha: **nada** é marcado como resolvido; status anterior é mantido
   e o painel indica dados desatualizados.
+- Execução `PARTIAL`: apenas os tipos em `completed_kinds` podem ser
+  regularizados por ausência; fonte com erro ou desligada não apaga pendências
+  que não foram verificadas.
 - Reexecutar no mesmo dia deve ser idempotente (sem duplicar parcela, pendência
   ou evento).
 
@@ -410,8 +418,10 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   /collect` não bloqueia a resposta: o painel mostra “Renovando conexão…”, faz
   polling do resultado e repete a coleta quando o login termina. Se a renovação
   falhar, o painel aponta para `/sessions` e mantém o erro completo.
-  O endpoint de renovação abre um navegador na máquina do servidor; não expor
-  a aplicação publicamente sem autenticação.
+  O endpoint de renovação abre um navegador na máquina do servidor. As rotas de
+  conexão exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`) e
+  retornam `403` fora dele; o `POST /collect` também pode iniciar renovação. A
+  autenticação da Etapa 2 é o pré-requisito para acesso remoto.
 - O painel tem a seção **“Precisa de atenção”** com estado por seguradora
   (falha, parcial, aguardando intervenção, desatualizada, sem coleta), resumo
   amigável, **detalhes técnicos** expansíveis e ação por seguradora
@@ -434,6 +444,7 @@ uv run python -m corretor.cli init-db
 uv run python -m corretor.cli seed          # demo + dados fictícios
 uv run python -m corretor.cli collect all   # coleta manual
 uv run python -m corretor.cli collect bradesco  # exige sessão salva
+uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
 uv run python -m corretor.cli plugins       # lista plugins e erros
 uv run uvicorn corretor.main:app --reload
 
@@ -446,12 +457,16 @@ Bradesco: gere a sessão com login manual (nunca salve a senha), copie o
 `state.json` para `data/sessions/bradesco.json` e rode
 `uv run python -m corretor.cli collect bradesco`. O plugin está com
 `status: discovery`; a coleta manual funciona, mas ele não entra no seed nem no
-agendador até ser promovido a `ready`.
+agendador até ser promovido a `ready`. A coleta automática considera apenas
+plugins `ready`; `discovery` e `disabled` ficam fora. Com Propostas e Parcelas
+habilitadas, uma falha em uma fonte gera `PARTIAL` e não regulariza o tipo que
+não foi verificado.
 
 Configuração por ambiente (`.env`): `DATABASE_URL`, `EVIDENCE_DIR`,
-`ENABLE_SCHEDULER`, `SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `TIMEZONE`,
-`STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
-`BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
+`EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
+`SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
+`PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
+`BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_COLLECT_PARCELAS`, `BRADESCO_COLLECT_PROPOSALS`,
 `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`.
 
@@ -466,9 +481,11 @@ API Bradesco: `BRADESCO_MODE` (`auto|api|html`), `BRADESCO_API_BASE_URL`,
 `BRADESCO_API_TIMEOUT_MS`. Segredos vêm de cofre/keyring, nunca do repositório.
 
 Renovação assistida: `BRADESCO_LOGIN_URL`, `SESSION_RENEWAL_ENABLED`,
-`SESSION_RENEWAL_TIMEOUT_S`. O botão web usa `tools/renew_bradesco.py`; em
-servidor sem `DISPLAY` é necessário noVNC/agente local. Não expor o endpoint de
-renovação sem autenticação.
+`SESSION_RENEWAL_TIMEOUT_S`, `SESSION_RENEWAL_LOCAL_ONLY`. O botão web usa
+`tools/renew_bradesco.py`; em servidor sem `DISPLAY` é necessário noVNC/agente
+local. Não expor o endpoint de renovação sem autenticação. Com
+`SESSION_RENEWAL_LOCAL_ONLY=true` (padrão), as rotas de conexão só aceitam
+`127.0.0.1`/`::1`.
 
 Login automático: `BRADESCO_AUTO_LOGIN_ENABLED`,
 `BRADESCO_CREDENTIAL_SOURCE` (`keyring|env`), `BRADESCO_KEYRING_SERVICE`,

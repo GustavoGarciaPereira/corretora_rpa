@@ -1,15 +1,18 @@
 # Plano de Execução — Corretor RPA
 
-> **Status em 2026-11-06:** etapa 0 concluída. O Bradesco já tem adapter da
-> **API oficial** de Propostas Pendentes (OAuth2/JWT), fallback HTML com sessão
-> assistida, renovação/login automático e **Parcelas em Atraso** atrás de flag;
-> o manifest segue `discovery` e o onboarding comercial da API está em
-> **standby**. O painel já cobre workflow, planilha/CSV, scheduler e `/health`.
+> **Status em 2026-12-01:** etapa 0 concluída; etapa 1 em andamento. O Bradesco
+> já tem adapter da **API oficial** de Propostas Pendentes (OAuth2/JWT), fallback
+> HTML com sessão assistida, renovação/login automático e **Parcelas em Atraso**
+> atrás de flag; o manifest segue `discovery` e o onboarding comercial da API
+> está em **standby**. O painel cobre workflow, planilha/CSV, scheduler e
+> `/health`. A Etapa 1 já implementou coleta automática filtrada por manifest,
+> dias úteis, `PARTIAL` por fonte, retenção de evidências e proteção do
+> `/sessions`; falta o modo sombra e a promoção do plugin.
 >
-> **Próximo marco:** fechar o **Bradesco em produção assistida** e endurecer
-> segurança/LGPD antes de ampliar a cobertura. Adicionar a Allianz agora
-> aumentaria a superfície de falha sem antes provar a operação diária do único
-> portal real.
+> **Próximo marco:** concluir o **Bradesco em produção assistida** (3 dias úteis
+> de sombra) e promover o manifest para `ready` antes de ampliar a cobertura.
+> Adicionar a Allianz agora aumentaria a superfície de falha sem antes provar a
+> operação diária do único portal real.
 
 ## Princípios
 
@@ -77,6 +80,22 @@ completo de coleta, sem depender de portal real.
 **Objetivo:** provar que o único portal real funciona diariamente em modo sombra
 e promover o plugin com segurança, sem ampliar a cobertura.
 
+> **Implementado em 2026-12-01:** coleta automática só para plugins `ready` e
+> seguradoras ativas; coleta manual de `discovery` com aviso; dias úteis
+> (`SCHEDULER_DAYS=mon-fri`); `PARTIAL` por fonte sem regularizar o tipo não
+> verificado; retenção de evidências (`EVIDENCE_RETENTION_DAYS=90`) e expurgo no
+> job diário/CLI; `/sessions` restrito ao loopback; testes de `mark_overdue`,
+> `run_daily_job`, filtro por manifest, `PARTIAL` e sessão expirada.
+>
+> **Validação real em 2026-12-01:** coleta de Propostas via Playwright OK;
+> Propostas + Parcelas OK em banco temporário; reexecução idempotente; coleta só
+> de Propostas preservou a `PARCELA`; falha simulada de Parcelas gerou `PARTIAL`
+> sem regularizar o tipo não verificado.
+>
+> **Pendente:** modo sombra de 3 dias úteis, promoção do manifest para `ready`,
+> validação operacional do HTML/API e evidência com screenshot/trace quando o
+> navegador estiver disponível.
+
 ### 1.1 Modo sombra (3 dias úteis)
 
 - Comparar diariamente o resultado automático com a conferência manual no
@@ -88,36 +107,41 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 
 ### 1.2 Promoção controlada do plugin
 
-- Promover o manifest de `discovery` para `ready` após o modo sombra.
-- Fazer a coleta (scheduler, CLI e web) respeitar o status do manifest; hoje
-  `collect_all()` considera apenas `insurers.active` no banco.
-- Deixar explícito o comportamento de `seed` e do scheduler para plugins
-  `discovery`/`disabled`.
-- Documentar a decisão no guia do adapter.
+- Promover o manifest de `discovery` para `ready` após o modo sombra. **Pendente.**
+- A coleta (scheduler, CLI e web) respeita o status do manifest: a rotina
+  automática considera apenas `ready`; a coleta manual de `discovery` é
+  permitida com aviso; `disabled` é bloqueado. **Implementado.**
+- Comportamento de `seed` e do scheduler para plugins `discovery`/`disabled`
+  explícito e testado. **Implementado.**
+- Documentar a decisão no guia do adapter. **Pendente após a sombra.**
 
 ### 1.3 Confiabilidade da coleta
 
-- **Dias úteis:** agendar a coleta de segunda a sexta (`day_of_week=mon-fri`),
-  tanto no scheduler web quanto no CLI.
-- **`PARTIAL`:** usar quando uma fonte da mesma seguradora concluir e outra
-  falhar (ex.: Propostas OK e Parcelas em Atraso com erro). Um adapter que não
-  consegue ler o snapshot completo continua obrigado a levantar `AdapterError`;
-  nunca retornar lista incompleta como se fosse sucesso.
-- **Evidência de falha:** salvar JSON de erro e, no fallback HTML, screenshot ou
-  trace quando disponível.
+- **Dias úteis:** coleta de segunda a sexta (`SCHEDULER_DAYS=mon-fri`) no
+  scheduler web e no CLI. **Implementado.**
+- **`PARTIAL`:** quando uma fonte da mesma seguradora conclui e outra falha
+  (ex.: Propostas OK e Parcelas em Atraso com erro), o adapter relata
+  `completed_kinds` e o diff só regulariza os tipos concluídos. Um adapter que
+  não consegue ler nenhuma fonte continua obrigado a levantar `AdapterError`;
+  nunca retornar lista incompleta como sucesso. **Implementado.**
+- **Evidência de falha:** JSON de erro e de `PARTIAL` já são salvos. Screenshot
+  ou trace no fallback HTML quando o navegador estiver disponível. **Parcial.**
 - **Testes:** `mark_overdue`/`VENCIDA`, `run_daily_job`, filtro por status do
-  manifest, `PARTIAL` e sessão expirada.
+  manifest, `PARTIAL` e sessão expirada. **Implementado.**
 
 ### 1.4 Segurança mínima e LGPD
 
-- Proteger `/sessions`: exigir autenticação ou restringir a execução local
-  (loopback) e manter o recurso desabilitado por padrão fora do ambiente local.
-- **Retenção de evidências:** configuração `EVIDENCE_RETENTION_DAYS` (padrão
-  **90 dias**) e rotina de expurgo no job diário/CLI, com teste.
-- Revisar PII em evidências e logs; mascarar dados pessoais não essenciais e
-  nunca registrar credenciais, tokens ou payload bruto com PII.
-- Corrigir o README, que hoje afirma que CPF é mascarado e que a retenção está
-  definida antes de essas rotinas existirem.
+- `/sessions` protegido por loopback (`SESSION_RENEWAL_LOCAL_ONLY=true`) e
+  rotas de renovação com `403` fora dele. **Implementado**; autenticação
+  definitiva fica na Etapa 2.
+- **Retenção de evidências:** `EVIDENCE_RETENTION_DAYS` (padrão **90 dias**),
+  expurgo no job diário e no comando `purge-evidence`, com teste.
+  **Implementado.**
+- Revisão inicial de PII: o domínio não persiste CPF; logs não registram payload
+  bruto; evidências seguem a retenção. Revisão formal de LGPD e mascaramento de
+  outros dados continuam pendentes.
+- README corrigido para refletir a retenção e a ausência de CPF no domínio.
+  **Implementado.**
 
 ### Critérios de aceite da Etapa 1
 
@@ -280,12 +304,13 @@ duplicidade.
 
 ## Próximo passo
 
-Começar a **Etapa 1** por:
+O código principal da **Etapa 1** está fechado. Falta a validação operacional:
 
-1. Iniciar o modo sombra do Bradesco e registrar divergências.
-2. Fazer a coleta respeitar `manifest.status`.
-3. Agendar em dias úteis e definir a semântica de `PARTIAL`.
-4. Implementar retenção de evidências e proteção do `/sessions`.
-5. Adicionar os testes de `mark_overdue`, scheduler, `PARTIAL` e retenção.
+1. Iniciar o modo sombra do Bradesco e registrar divergências por 3 dias úteis.
+2. Comparar 100% das pendências manuais com o painel antes de promover.
+3. Promover o manifest de `discovery` para `ready`.
+4. Avaliar screenshot/trace de falha no fallback HTML e a revisão formal de LGPD.
+5. Só então iniciar a Allianz, conforme `docs/BACKLOG-INTEGRACOES.md`.
 
-Nenhuma credencial real é necessária para desenvolver ou testar esta etapa.
+Nenhuma credencial real é necessária para desenvolver ou testar o código desta
+etapa.

@@ -3,7 +3,13 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from corretor.domain.entities import AdapterManifest, PluginContext, RawInstallment
+from corretor.domain.entities import (
+    AdapterFetchResult,
+    AdapterManifest,
+    PluginContext,
+    RawInstallment,
+)
+from corretor.domain.enums import PendencyKind
 from corretor.domain.errors import (
     AdapterError,
     AdapterNotConfigured,
@@ -45,7 +51,7 @@ class BradescoAdapter:
             raise AdapterError(f"Bradesco respondeu HTTP {response.status} em {url}")
         return response
 
-    def fetch_pending(self) -> list[RawInstallment]:
+    def _validate_config(self) -> None:
         if not self.collect_parcelas and not self.collect_proposals:
             raise AdapterNotConfigured(
                 "coleta do Bradesco desativada: habilite parcelas ou propostas"
@@ -60,6 +66,45 @@ class BradescoAdapter:
                 f"{self.state_path}. Faça o login para gerar o state.json."
             )
 
+    def _collect_sources(self, context) -> AdapterFetchResult:
+        items: list[RawInstallment] = []
+        completed: set[PendencyKind] = set()
+        errors: list[str] = []
+
+        if self.collect_parcelas:
+            try:
+                response = self._get(context, self.endpoint, "application/json")
+                items.extend(map_payload(response.json()))
+            except AdapterSessionExpired:
+                raise
+            except AdapterError as exc:
+                errors.append(f"parcelas em atraso: {exc}")
+            else:
+                completed.add(PendencyKind.PARCELA)
+
+        if self.collect_proposals:
+            try:
+                proposals = self._get(context, self.proposals_endpoint, "text/html")
+                items.extend(parse_proposals_html(proposals.text()))
+            except AdapterSessionExpired:
+                raise
+            except AdapterError as exc:
+                errors.append(f"propostas pendentes: {exc}")
+            else:
+                completed.add(PendencyKind.PROPOSTA)
+
+        if not completed:
+            raise AdapterError("; ".join(errors) or "nenhuma fonte do Bradesco concluiu")
+
+        return AdapterFetchResult(
+            items=tuple(items),
+            completed_kinds=frozenset(completed),
+            errors=tuple(errors),
+        )
+
+    def fetch_pending_report(self) -> AdapterFetchResult:
+        self._validate_config()
+
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
@@ -67,7 +112,6 @@ class BradescoAdapter:
                 "Playwright não instalado. Instale o extra 'rpa': uv pip install -e '.[rpa]'"
             ) from exc
 
-        items: list[RawInstallment] = []
         try:
             with sync_playwright() as playwright:
                 try:
@@ -81,17 +125,13 @@ class BradescoAdapter:
                     storage_state=str(self.state_path),
                 )
                 try:
-                    if self.collect_parcelas:
-                        response = self._get(context, self.endpoint, "application/json")
-                        items.extend(map_payload(response.json()))
-
-                    if self.collect_proposals:
-                        proposals = self._get(context, self.proposals_endpoint, "text/html")
-                        items.extend(parse_proposals_html(proposals.text()))
+                    return self._collect_sources(context)
                 finally:
                     context.close()
                     browser.close()
-        except (AdapterError, AdapterNotConfigured, AdapterSessionExpired):
+        except AdapterSessionExpired:
+            raise
+        except AdapterError:
             raise
         except Exception as exc:  # noqa: BLE001
             logger.exception("falha ao consultar o Bradesco")
@@ -101,7 +141,11 @@ class BradescoAdapter:
                 message = f"{message}: {detail}"
             raise AdapterError(message) from exc
 
-        return items
+    def fetch_pending(self) -> list[RawInstallment]:
+        result = self.fetch_pending_report()
+        if result.errors:
+            raise AdapterError("coleta parcial: " + "; ".join(result.errors))
+        return list(result.items)
 
 
 __all__ = ["BradescoAdapter"]

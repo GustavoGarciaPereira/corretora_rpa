@@ -7,8 +7,10 @@ import pytest
 from pydantic import SecretStr
 
 from corretor.domain.entities import AdapterManifest, PluginContext
+from corretor.domain.enums import PendencyKind
 from corretor.domain.errors import AdapterError, AdapterNotConfigured
 from corretor.plugins.bradesco.api_adapter import BradescoApiAdapter
+from corretor.plugins.bradesco.api_mapping import map_api_payload
 
 
 def manifest() -> AdapterManifest:
@@ -104,3 +106,18 @@ def test_configuracao_incompleta_falha() -> None:
     )
     with pytest.raises(AdapterNotConfigured, match="CLIENT_ID"):
         adapter.fetch_pending()
+
+
+def test_report_da_api_marca_somente_proposta() -> None:
+    adapter = BradescoApiAdapter(
+        manifest(),
+        context(),
+        transport=httpx.MockTransport(lambda request: httpx.Response(500)),
+    )
+    adapter.fetch_pending = lambda: map_api_payload(proposal_payload())
+
+    result = adapter.fetch_pending_report()
+
+    assert result.completed_kinds == frozenset({PendencyKind.PROPOSTA})
+    assert len(result.items) == 1
+    assert result.errors == ()

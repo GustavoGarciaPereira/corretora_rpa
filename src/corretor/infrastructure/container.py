@@ -9,7 +9,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.triggers.cron import CronTrigger
 
 import corretor.plugins
 from corretor.application.dto import CollectionOutcome
@@ -23,6 +22,7 @@ from .evidence import FileEvidenceStore
 from .persistence import Database, SqlAlchemyStore
 from .plugins import PluginRegistry
 from .renewal import SessionRenewalManager
+from .scheduling import daily_collection_trigger
 
 logger = logging.getLogger(__name__)
 
@@ -170,18 +170,30 @@ class Container:
         with self.session() as store:
             return self.pendency_service(store).mark_overdue()
 
+    def purge_evidence(self) -> int:
+        cutoff = self.clock.now() - timedelta(days=self.settings.evidence_retention_days)
+        removed = self.evidence.purge_older_than(cutoff)
+        if removed:
+            logger.info("expurgo de evidências: %s arquivo(s) removido(s)", removed)
+        return removed
+
     def stale_before(self) -> datetime:
         return self.clock.now() - timedelta(hours=self.settings.stale_after_hours)
 
     def run_daily_job(self) -> None:
         outcomes = self.collect_all()
         overdue = self.mark_overdue()
+        purged = self.purge_evidence()
         successes = sum(1 for outcome in outcomes if outcome.ok)
+        partials = sum(1 for outcome in outcomes if outcome.partial)
         logger.info(
-            "coleta diária: %s sucesso(s), %s falha(s), %s vencida(s) marcada(s)",
+            "coleta diária: %s sucesso(s), %s parcial(is), %s falha(s), "
+            "%s vencida(s) marcada(s), %s evidência(s) expurgada(s)",
             successes,
-            len(outcomes) - successes,
+            partials,
+            len(outcomes) - successes - partials,
             overdue,
+            purged,
         )
 
     def start_scheduler(self) -> None:
@@ -191,11 +203,7 @@ class Container:
         scheduler = BackgroundScheduler(timezone=timezone)
         scheduler.add_job(
             self.run_daily_job,
-            CronTrigger(
-                hour=self.settings.scheduler_hour,
-                minute=self.settings.scheduler_minute,
-                timezone=timezone,
-            ),
+            daily_collection_trigger(self.settings),
             id="daily_collection",
             max_instances=1,
             coalesce=True,

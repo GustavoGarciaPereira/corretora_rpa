@@ -198,6 +198,41 @@ Justificativa: `/api/parcelas/v1/list` entrega JSON; propostas só têm o
 fragmento HTML. Ambos usam a mesma sessão e são normalizados para o mesmo
 contrato `RawInstallment`, diferenciados por `kind`.
 
+## Coleta parcial e status do manifest (2026-12-01)
+
+- O adapter HTML expõe `fetch_pending_report()`, que tenta Propostas e Parcelas
+  de forma independente e devolve `items`, `completed_kinds` e `errors`.
+- Uma fonte concluída + outra com erro gera `PARTIAL`; a evidência registra os
+  tipos concluídos e o erro de cada fonte. O diff só regulariza pendências dos
+  tipos concluídos.
+- Se as duas fontes falham, o adapter levanta `AdapterError` e a execução vira
+  `FAILED`. Sessão expirada vira `AGUARDANDO_INTERVENCAO`.
+- Com `BRADESCO_COLLECT_PARCELAS=false`, o tipo concluído é apenas `PROPOSTA`;
+  eventuais `PARCELA` antigas são preservadas e **não** são regularizadas por
+  ausência.
+- O adapter da API oficial relata apenas `PROPOSTA`, pelo mesmo motivo.
+- A coleta automática (scheduler e "Coletar agora" global) considera apenas
+  plugins `ready`. Enquanto o manifest do Bradesco for `discovery`, ele fica
+  fora da rotina; a coleta manual por slug continua permitida para homologação,
+  com aviso no log.
+
+## Validação técnica com Playwright (2026-12-01)
+
+- Coleta real de Propostas Pendentes via Playwright: `SUCCESS`, 2 itens.
+- A primeira tentativa detectou sessão expirada; o login automático renovou a
+  sessão e a coleta foi repetida com sucesso.
+- Em banco temporário, com Propostas + Parcelas habilitadas: `SUCCESS`, 3 itens
+  (1 `PARCELA` e 2 `PROPOSTA`), `completed_kinds` com os dois tipos e nenhum erro
+  de fonte.
+- Reexecução com as duas fontes: idempotente, 0 novas e 0 resolvidas.
+- Coleta somente de Propostas sobre a mesma base: 2 itens; a `PARCELA` existente
+  permaneceu `DETECTADA`, sem regularização indevida.
+- Falha simulada da fonte de Parcelas (HTTP 500 local) mantendo Propostas real:
+  `PARTIAL`, `completed_kinds=['PROPOSTA']`, erro da fonte registrado na
+  evidência e `PARCELA` preservada.
+- Artefatos do banco temporário foram removidos; as evidências reais seguem a
+  política de retenção.
+
 ## Riscos e observações
 
 - reCAPTCHA no login: intervenção humana obrigatória.

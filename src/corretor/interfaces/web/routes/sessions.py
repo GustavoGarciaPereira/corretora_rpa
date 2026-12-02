@@ -9,7 +9,24 @@ from corretor.infrastructure.persistence import SqlAlchemyStore
 
 from ..dependencies import get_container, get_store, get_templates
 
-router = APIRouter()
+LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
+
+
+def require_local_access(
+    request: Request,
+    container: Container = Depends(get_container),
+) -> None:
+    if not container.settings.session_renewal_local_only:
+        return
+    host = request.client.host if request.client else ""
+    if host not in LOCAL_HOSTS:
+        raise HTTPException(
+            status_code=403,
+            detail="Conexões só podem ser gerenciadas a partir da máquina local",
+        )
+
+
+router = APIRouter(dependencies=[Depends(require_local_access)])
 
 RENEW_BRADESCO = (
     "uv run python tools/discover_portal.py --slug bradesco "

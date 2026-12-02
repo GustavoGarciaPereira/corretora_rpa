@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[4]
@@ -22,10 +22,12 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{BASE_DIR / 'data' / 'corretor.db'}"
     evidence_dir: Path = BASE_DIR / "data" / "evidence"
+    evidence_retention_days: int = Field(default=90, ge=1)
 
     enable_scheduler: bool = False
     scheduler_hour: int = 8
     scheduler_minute: int = 0
+    scheduler_days: str = "mon-fri"
     timezone: str = "America/Sao_Paulo"
     stale_after_hours: int = 26
     seed_demo: bool = False
@@ -37,6 +39,7 @@ class Settings(BaseSettings):
     )
     session_renewal_enabled: bool = True
     session_renewal_timeout_s: int = 600
+    session_renewal_local_only: bool = True
 
     bradesco_auto_login_enabled: bool = True
     bradesco_credential_source: str = "keyring"  # keyring | env

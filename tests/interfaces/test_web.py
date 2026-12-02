@@ -289,6 +289,81 @@ def test_coletar_uma_seguradora(settings) -> None:
         assert missing.status_code == 404
 
 
+def test_health_distingue_partial_de_failed(settings, monkeypatch) -> None:
+    from corretor.domain.entities import AdapterFetchResult, AdapterManifest
+    from corretor.domain.enums import PendencyKind
+
+    class PartialAdapter:
+        manifest = AdapterManifest(slug="demo", name="Demo", version="0.1.0")
+
+        def fetch_pending(self):
+            return []
+
+        def fetch_pending_report(self) -> AdapterFetchResult:
+            return AdapterFetchResult(
+                items=(),
+                completed_kinds=frozenset({PendencyKind.PROPOSTA}),
+                errors=("propostas pendentes: timeout",),
+            )
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        with container.session() as store:
+            store.create_insurer("demo", "Seguradora Demo", "demo")
+
+        monkeypatch.setattr(container.plugins, "get", lambda slug: PartialAdapter())
+        assert client.post("/collect/demo").status_code == 200
+
+        health = client.get("/healthz").json()
+        assert health["partial_insurers"] == ["demo"]
+        assert health["failed_insurers"] == []
+
+
+def test_collect_mostra_coleta_parcial(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+
+        monkeypatch.setattr(
+            container,
+            "collect_all",
+            lambda **kwargs: [
+                CollectionOutcome(
+                    insurer_slug="bradesco",
+                    insurer_name="Bradesco Seguros",
+                    status=RunStatus.PARTIAL,
+                    error="parcelas em atraso: timeout",
+                )
+            ],
+        )
+        response = client.post("/collect")
+
+        assert response.status_code == 200
+        assert "1 coleta(s) parcial(is)" in response.text
+
+
+def test_collect_de_uma_seguradora_mostra_parcial(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+
+        monkeypatch.setattr(
+            container,
+            "collect",
+            lambda slug, **kwargs: CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Bradesco Seguros",
+                status=RunStatus.PARTIAL,
+                error="parcelas em atraso: timeout",
+            ),
+        )
+        response = client.post("/collect/bradesco")
+
+        assert response.status_code == 200
+        assert "Coleta parcial: Bradesco Seguros" in response.text
+
+
 def test_collect_nao_bloqueia_e_mostra_renovacao(settings, monkeypatch) -> None:
     app = create_app(settings)
     with TestClient(app) as client:

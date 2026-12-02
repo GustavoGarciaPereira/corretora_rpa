@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
+from datetime import UTC, datetime, timedelta
+
 from corretor.application.dto import CollectionOutcome
 from corretor.domain.enums import RunStatus
-from corretor.interfaces.cli import _print_outcomes
+from corretor.interfaces.cli import _print_outcomes, main
 
 
 def test_print_outcomes_sinaliza_falha(capsys) -> None:
@@ -30,3 +33,34 @@ def test_print_outcomes_sinaliza_sucesso(capsys) -> None:
 
     assert _print_outcomes(outcomes) is True
     assert "[OK]" in capsys.readouterr().out
+
+
+def test_print_outcomes_sinaliza_parcial(capsys) -> None:
+    outcomes = [
+        CollectionOutcome(
+            insurer_slug="demo",
+            insurer_name="Seguradora Demo",
+            status=RunStatus.PARTIAL,
+            error="parcelas em atraso: timeout",
+        )
+    ]
+
+    assert _print_outcomes(outcomes) is False
+    assert "[PARCIAL]" in capsys.readouterr().out
+
+
+def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
+    evidence_dir = tmp_path / "evidence"
+    evidence_dir.mkdir()
+    old = evidence_dir / "000001-demo.json"
+    old.write_text("{}", encoding="utf-8")
+    timestamp = (datetime.now(UTC) - timedelta(days=91)).timestamp()
+    os.utime(old, (timestamp, timestamp))
+
+    monkeypatch.setenv("EVIDENCE_DIR", str(evidence_dir))
+    monkeypatch.setenv("EVIDENCE_RETENTION_DAYS", "90")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+
+    assert main(["purge-evidence"]) == 0
+    assert not old.exists()
+    assert "1 evidência(s) removida(s)" in capsys.readouterr().out

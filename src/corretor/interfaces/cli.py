@@ -6,7 +6,6 @@ import logging
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.blocking import BlockingScheduler
-from apscheduler.triggers.cron import CronTrigger
 
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
@@ -16,6 +15,7 @@ from corretor.infrastructure.credentials import (
     resolve_bradesco_credentials,
     store_bradesco_credentials,
 )
+from corretor.infrastructure.scheduling import daily_collection_trigger
 
 
 def _configure_logging(level: str) -> None:
@@ -28,7 +28,12 @@ def _configure_logging(level: str) -> None:
 def _print_outcomes(outcomes) -> bool:
     ok = True
     for outcome in outcomes:
-        marker = "OK" if outcome.ok else "FALHA"
+        if outcome.partial:
+            marker = "PARCIAL"
+        elif outcome.ok:
+            marker = "OK"
+        else:
+            marker = "FALHA"
         if not outcome.ok:
             ok = False
         print(
@@ -53,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("slug", nargs="?", default="all", help="slug da seguradora ou 'all'")
 
     sub.add_parser("mark-overdue", help="marca pendências abertas vencidas")
+    sub.add_parser(
+        "purge-evidence",
+        help="remove evidências além do período de retenção configurado",
+    )
     sub.add_parser("plugins", help="lista plugins carregados e erros")
     sub.add_parser("scheduler", help="roda o agendador diário em primeiro plano")
 
@@ -138,17 +147,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{count} pendência(s) marcada(s) como vencida(s)")
         return 0
 
+    if args.command == "purge-evidence":
+        count = container.purge_evidence()
+        print(f"{count} evidência(s) removida(s)")
+        return 0
+
     if args.command == "scheduler":
         container.init_db()
         timezone = ZoneInfo(settings.timezone)
         scheduler = BlockingScheduler(timezone=timezone)
         scheduler.add_job(
             container.run_daily_job,
-            CronTrigger(
-                hour=settings.scheduler_hour,
-                minute=settings.scheduler_minute,
-                timezone=timezone,
-            ),
+            daily_collection_trigger(settings),
             id="daily_collection",
             max_instances=1,
             coalesce=True,

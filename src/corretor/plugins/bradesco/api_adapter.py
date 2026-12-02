@@ -8,7 +8,13 @@ from typing import Any
 import httpx
 from pydantic import SecretStr
 
-from corretor.domain.entities import AdapterManifest, PluginContext, RawInstallment
+from corretor.domain.entities import (
+    AdapterFetchResult,
+    AdapterManifest,
+    PluginContext,
+    RawInstallment,
+)
+from corretor.domain.enums import PendencyKind
 from corretor.domain.errors import AdapterError, AdapterNotConfigured
 
 from .api_mapping import map_api_payload
@@ -209,6 +215,13 @@ class BradescoApiAdapter:
             raise AdapterError(message) from exc
 
         return map_api_payload(payload)
+
+    def fetch_pending_report(self) -> AdapterFetchResult:
+        items = self.fetch_pending()
+        return AdapterFetchResult(
+            items=tuple(items),
+            completed_kinds=frozenset({PendencyKind.PROPOSTA}),
+        )
 
 
 __all__ = ["BradescoApiAdapter"]

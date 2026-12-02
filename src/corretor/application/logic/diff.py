@@ -3,15 +3,26 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from corretor.domain.entities import RawInstallment, installment_key
-from corretor.domain.enums import REOPENABLE_STATUSES, WorkflowStatus
+from corretor.domain.enums import (
+    REOPENABLE_STATUSES,
+    PendencyKind,
+    WorkflowStatus,
+)
 
 from ..ports import DiffResult, Snapshot
 
 
-def compute_diff(snapshot: Snapshot, incoming: Sequence[RawInstallment]) -> DiffResult:
+def compute_diff(
+    snapshot: Snapshot,
+    incoming: Sequence[RawInstallment],
+    completed_kinds: frozenset[PendencyKind] | None = None,
+) -> DiffResult:
     """Calcula o que é novo, reaberto, ausente e descartado.
 
     Função pura: não grava nada. O Store aplica o resultado em transação.
+    Quando ``completed_kinds`` é informado, apenas os tipos concluídos podem
+    ser regularizados por ausência; fonte que falhou ou está desligada não
+    apaga pendências que não foram verificadas.
     """
     incoming_by_key = {
         installment_key(item.kind, item.policy_number, item.installment_number, item.due_date): item
@@ -36,7 +47,9 @@ def compute_diff(snapshot: Snapshot, incoming: Sequence[RawInstallment]) -> Diff
     missing = [
         existing
         for key, existing in snapshot.items.items()
-        if existing.installment.is_active and key not in incoming_by_key
+        if existing.installment.is_active
+        and key not in incoming_by_key
+        and (completed_kinds is None or existing.kind in completed_kinds)
     ]
 
     return DiffResult(

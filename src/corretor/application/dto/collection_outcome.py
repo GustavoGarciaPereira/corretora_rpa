@@ -19,3 +19,7 @@ class CollectionOutcome:
     @property
     def ok(self) -> bool:
         return self.status is RunStatus.SUCCESS
+
+    @property
+    def partial(self) -> bool:
+        return self.status is RunStatus.PARTIAL

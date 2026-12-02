@@ -4,13 +4,20 @@ import logging
 from dataclasses import asdict
 from datetime import datetime
 
-from corretor.domain.entities import CollectionRun, Insurer
-from corretor.domain.enums import RunStatus
+from corretor.domain.entities import (
+    AdapterFetchResult,
+    AdapterManifest,
+    CollectionRun,
+    Insurer,
+)
+from corretor.domain.enums import PendencyKind, RunStatus
 from corretor.domain.errors import (
     AdapterError,
+    AdapterNotConfigured,
     AdapterSessionExpired,
     NotFoundError,
 )
+from corretor.domain.ports import InsurerAdapter, ReportedInsurerAdapter
 
 from ..dto import CollectionOutcome
 from ..logic.diff import compute_diff
@@ -33,11 +40,25 @@ class CollectionService:
         self.evidence = evidence
         self.clock = clock
 
+    def _manifest(self, slug: str) -> AdapterManifest | None:
+        for manifest in self.provider.manifests():
+            if manifest.slug == slug:
+                return manifest
+        return None
+
+    def _fetch(self, adapter: InsurerAdapter) -> AdapterFetchResult:
+        if isinstance(adapter, ReportedInsurerAdapter):
+            return adapter.fetch_pending_report()
+        return AdapterFetchResult(
+            items=tuple(adapter.fetch_pending()),
+            completed_kinds=frozenset(PendencyKind),
+        )
+
     def ensure_insurer(self, slug: str) -> Insurer:
         insurer = self.store.get_insurer_by_slug(slug)
         if insurer is not None:
             return insurer
-        manifest = next((m for m in self.provider.manifests() if m.slug == slug), None)
+        manifest = self._manifest(slug)
         if manifest is None:
             raise NotFoundError(f"plugin não encontrado: {slug}")
         return self.store.create_insurer(
@@ -54,45 +75,64 @@ class CollectionService:
         if insurer.id is None:
             raise AdapterError(f"seguradora sem id: {slug}")
 
+        manifest = self._manifest(slug)
+        if manifest is not None and manifest.status == "discovery":
+            logger.warning("coleta manual de plugin em descoberta: %s", slug)
+
         started = self.clock.now()
         run: CollectionRun = self.store.start_run(insurer.id, started)
         if run.id is None:
             raise AdapterError("não foi possível criar a execução de coleta")
 
         try:
+            if manifest is not None and manifest.status == "disabled":
+                raise AdapterNotConfigured(f"plugin {slug} está desativado")
             adapter = self.provider.get(slug)
-            raw_items = adapter.fetch_pending()
-            items = normalize_items(raw_items)
+            fetched = self._fetch(adapter)
+            items = normalize_items(fetched.items)
+            error = "; ".join(fetched.errors)
             evidence_path = self.evidence.save(
                 run_id=run.id,
                 insurer_slug=slug,
                 payload={
-                    "raw": [asdict(item) for item in raw_items],
+                    "raw": [asdict(item) for item in fetched.items],
                     "normalized": [asdict(item) for item in items],
+                    "completed_kinds": sorted(kind.value for kind in fetched.completed_kinds),
+                    "source_errors": list(fetched.errors),
                 },
             )
             snapshot = self.store.load_snapshot(insurer.id)
-            diff = compute_diff(snapshot, items)
+            diff = compute_diff(
+                snapshot,
+                items,
+                completed_kinds=fetched.completed_kinds,
+            )
             stats = self.store.apply_diff(insurer.id, diff, started)
             finished = self.clock.now()
+            status = RunStatus.PARTIAL if fetched.is_partial else RunStatus.SUCCESS
             self.store.finish_run(
                 run_id=run.id,
-                status=RunStatus.SUCCESS,
+                status=status,
                 finished_at=finished,
                 items_found=len(items),
                 new_count=stats.new_count,
                 resolved_count=stats.resolved_count,
-                error="",
+                error=error,
                 evidence_path=evidence_path,
             )
-            self.store.set_insurer_run_times(insurer.id, finished, finished)
+            self.store.set_insurer_run_times(
+                insurer.id,
+                finished,
+                finished if status is RunStatus.SUCCESS else None,
+            )
             return CollectionOutcome(
                 insurer_slug=slug,
                 insurer_name=insurer.name,
-                status=RunStatus.SUCCESS,
+                status=status,
                 items_found=len(items),
                 new_count=stats.new_count,
                 resolved_count=stats.resolved_count,
+                error=error,
             )
         except AdapterSessionExpired as exc:
             return self._fail(insurer, run, started, exc, RunStatus.NEEDS_ATTENTION)
@@ -101,8 +141,23 @@ class CollectionService:
             return self._fail(insurer, run, started, exc, RunStatus.FAILED)
 
     def collect_all(self) -> list[CollectionOutcome]:
+        manifests = {manifest.slug: manifest for manifest in self.provider.manifests()}
         outcomes: list[CollectionOutcome] = []
         for insurer in self.store.list_active_insurers():
+            manifest = manifests.get(insurer.slug)
+            if manifest is None:
+                logger.warning(
+                    "coleta automática ignora %s: plugin não carregado",
+                    insurer.slug,
+                )
+                continue
+            if manifest.status != "ready":
+                logger.info(
+                    "coleta automática ignora %s: status do plugin é %s",
+                    insurer.slug,
+                    manifest.status,
+                )
+                continue
             try:
                 outcomes.append(self.collect(insurer.slug))
             except Exception as exc:  # noqa: BLE001

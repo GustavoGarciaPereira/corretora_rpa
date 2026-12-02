@@ -12,12 +12,6 @@ from ..dependencies import get_container, get_store
 
 router = APIRouter()
 
-FAILED_STATES = {
-    InsurerState.FAILED,
-    InsurerState.PARTIAL,
-    InsurerState.NEEDS_ATTENTION,
-}
-
 
 @router.get("/health")
 @router.get("/healthz")
@@ -29,7 +23,9 @@ def healthz(
     health = store.list_insurer_health(container.stale_before())
     attention = [item.slug for item in health if item.state.needs_attention]
     stale = [item.slug for item in health if item.state is InsurerState.STALE]
-    failed = [item.slug for item in health if item.state in FAILED_STATES]
+    failed = [item.slug for item in health if item.state is InsurerState.FAILED]
+    partial = [item.slug for item in health if item.state is InsurerState.PARTIAL]
+    needs_attention = [item.slug for item in health if item.state is InsurerState.NEEDS_ATTENTION]
     never_collected = [item.slug for item in health if item.state is InsurerState.NEVER_COLLECTED]
     plugin_errors = len(container.plugins.errors)
     status = "ok" if database_ok and not attention and not plugin_errors else "degraded"
@@ -41,6 +37,8 @@ def healthz(
             "attention_insurers": attention,
             "stale_insurers": stale,
             "failed_insurers": failed,
+            "partial_insurers": partial,
+            "needs_attention_insurers": needs_attention,
             "never_collected_insurers": never_collected,
             "plugin_errors": plugin_errors,
         },
