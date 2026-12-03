@@ -180,6 +180,10 @@ da rotina. A coleta manual por slug continua permitida para homologação. Com
 Propostas e Parcelas habilitadas, uma falha em uma fonte gera `PARTIAL` e não
 regulariza pendências do tipo que não foi verificado.
 
+Para demonstração, a página **Seguradoras** (`/plugins`) tem o botão
+**Coletar agora** por seguradora. Ele também funciona para plugins em
+`discovery` e tenta renovar a sessão automaticamente antes de repetir a coleta.
+
 ### Login automático em background
 
 Com as credenciais no cofre, a página `/sessions` mostra **Tentar login

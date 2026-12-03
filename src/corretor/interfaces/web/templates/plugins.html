@@ -10,6 +10,10 @@
   <a class="btn" href="/">Voltar ao painel</a>
 </div>
 
+{% if message %}
+<div class="flash {{ message_kind }}">{{ message }}</div>
+{% endif %}
+
 {% if plugin_errors %}
 <div class="flash error">
   <strong>{{ plugin_errors|length }} seguradora(s) com erro de carregamento</strong>
@@ -72,6 +76,17 @@
       <div>Último sucesso: {{ health.last_success_at|datetimebr }}</div>
       <div>Última coleta: {{ health.last_status.label if health.last_status else '—' }}</div>
       <div class="badge {{ health.state.css_class }}">{{ health.state.label }}</div>
+    </div>
+    {% endif %}
+
+    {% if manifest.status != 'disabled' %}
+    <div class="actions">
+      <form method="post" action="/plugins/{{ manifest.slug }}/collect">
+        <button class="btn" type="submit">Coletar agora</button>
+      </form>
+      {% if manifest.status == 'discovery' %}
+      <span class="muted small">Plugin em descoberta: coleta manual para homologação.</span>
+      {% endif %}
     </div>
     {% endif %}
   </article>

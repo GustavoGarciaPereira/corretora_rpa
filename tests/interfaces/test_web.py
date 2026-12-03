@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from corretor.application.dto import CollectionOutcome, PendencyFilters
 from corretor.domain.enums import RunStatus, WorkflowStatus
+from corretor.domain.errors import NotFoundError
 from corretor.interfaces.web.app import create_app
 
 
@@ -287,6 +288,61 @@ def test_coletar_uma_seguradora(settings) -> None:
 
         missing = client.post("/collect/inexistente")
         assert missing.status_code == 404
+
+
+def test_pagina_seguradoras_permite_coleta_manual(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        page = client.get("/plugins")
+        assert page.status_code == 200
+        assert 'action="/plugins/bradesco/collect"' in page.text
+        assert 'action="/plugins/demo/collect"' in page.text
+        assert "Coletar agora" in page.text
+        assert "Plugin em descoberta" in page.text
+
+
+def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        monkeypatch.setattr(
+            container,
+            "collect",
+            lambda slug, **kwargs: CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Bradesco Seguros",
+                status=RunStatus.SUCCESS,
+                items_found=2,
+            ),
+        )
+
+        response = client.post("/plugins/bradesco/collect", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/plugins?")
+        page = client.get(response.headers["location"])
+        assert "Bradesco Seguros: Sucesso" in page.text
+
+
+def test_coleta_manual_de_plugin_inexistente_retorna_404(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+
+        def raise_not_found(slug, **kwargs):
+            raise NotFoundError(f"plugin não encontrado: {slug}")
+
+        monkeypatch.setattr(container, "collect", raise_not_found)
+        assert client.post("/plugins/inexistente/collect").status_code == 404
+
+
+def test_painel_sem_plugin_ready_orienta_seguradoras(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        response = client.post("/collect")
+        assert response.status_code == 200
+        assert "Nenhuma seguradora pronta para coletar" in response.text
+        assert "Seguradoras" in response.text
 
 
 def test_health_distingue_partial_de_failed(settings, monkeypatch) -> None:

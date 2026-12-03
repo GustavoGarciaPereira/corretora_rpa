@@ -84,7 +84,10 @@ def collect_now(
             message = f"Sessão expirada em {names}. Renovando conexão em segundo plano…"
         kind = "warning"
     elif not outcomes:
-        message = "Nenhuma seguradora pronta para coletar."
+        message = (
+            "Nenhuma seguradora pronta para coletar. "
+            "Plugins em descoberta podem ser coletados manualmente em Seguradoras."
+        )
         kind = "warning"
     elif partials:
         details = [f"{successes} sucesso(s)"]

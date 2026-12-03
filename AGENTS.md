@@ -406,7 +406,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Atualização de status na linha via `hx-post` + swap da `<tr>`.
 - Página de detalhe da pendência com formulário completo e histórico de eventos.
 - Exportação CSV com os filtros atuais.
-- Página `/plugins` lista plugins carregados, versões, status e erros.
+- Página `/plugins` (Seguradoras) lista plugins carregados, versões, status e
+  erros e permite **coletar agora** por seguradora, inclusive `discovery`; a
+  ação tenta renovar a sessão automaticamente e repete a coleta.
 - `GET /health` e `GET /healthz` expõem o mesmo status JSON (banco,
   seguradoras desatualizadas/falhas e erros de plugin); `503` quando o banco
   está indisponível. `/health` existe para sondas de infraestrutura.
