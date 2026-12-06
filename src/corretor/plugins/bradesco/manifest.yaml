@@ -1,7 +1,7 @@
 slug: bradesco
 name: Bradesco Seguros
-version: 0.1.0
-description: Parcelas em atraso do Auto via endpoint JSON autenticado
+version: 0.2.0
+description: Parcelas em atraso consolidadas via Consulta Expressa (janela de 90 dias)
 mode: python
 status: discovery
 capabilities:

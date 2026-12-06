@@ -13,19 +13,25 @@ parcela esquecida pode deixar o cliente sem cobertura e gerar perda de comissão
 novidades, listar no painel e registrar evidências. Alertas externos e
 integração com ERP/CRM ficam para fases posteriores.
 
-**Estado em 2026-12-01:** etapa 0 concluída; etapa 1 em andamento. Painel
+**Estado em 2026-12-06:** etapa 0 concluída; etapa 1 em andamento. Painel
 FastAPI + Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O
 plugin Bradesco tem **adapter da API oficial** de Propostas Pendentes
 (OAuth2/JWT), mas o onboarding comercial está em **standby**; a operação usa o
-**fallback HTML** com sessão assistida. A página `/sessions` permite renovação
+**fallback HTML** com sessão assistida. A fonte principal de **Parcelas em
+Atraso** passou a ser a **Consulta Expressa → Prestações Pendentes**,
+consolidada, com janela de **90 dias**; a coleta ramo a ramo e as Propostas
+ficam desativadas por padrão (`BRADESCO_COLLECT_PARCELAS=true`,
+`BRADESCO_COLLECT_PROPOSALS=false`). A fonte consolidada foi validada
+tecnicamente em 2026-12-06 (`SUCCESS`, 4 itens, idempotente); o modal de
+expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. A página
+`/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
-houver captcha/MFA, cai no manual. A coleta de **Parcelas em Atraso** está
-implementada, mas desativada por `BRADESCO_COLLECT_PARCELAS=false`. A coleta
-automática respeita o status do manifest, roda em dias úteis, distingue
-`PARTIAL` por fonte, expurga evidências após `EVIDENCE_RETENTION_DAYS` (padrão
-90 dias) e restringe `/sessions` ao loopback. **Próximo marco:** concluir o modo
-sombra de 3 dias úteis, promover o Bradesco para `ready` e só então iniciar a
-Allianz (Etapa 1 do `docs/PLANO.md`).
+houver captcha/MFA, cai no manual. A coleta automática respeita o status do
+manifest, roda em dias úteis, distingue `PARTIAL` por fonte, expira evidências
+após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias) e restringe `/sessions` ao
+loopback. **Próximo marco:** comparar os 4 registros com os cards por ramo,
+concluir 3 dias úteis de sombra, promover o Bradesco para `ready` e só então
+iniciar a Allianz (Etapa 1 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 
@@ -94,7 +100,9 @@ Dependências apontam **sempre para dentro**. O centro é o domínio; detalhes
 src/corretor/
   domain/                 # entidades, enums, erros e portas puras (sem IO)
     entities/             # uma classe por arquivo + __init__ reexportando
+      adapter_fetch_result.py
       adapter_manifest.py
+      fetch_window.py
       plugin_context.py
       raw_installment.py
       insurer.py
@@ -152,7 +160,8 @@ src/corretor/
     bradesco/
       manifest.yaml
       plugin.py
-      adapter.py          # fallback HTML/sessão
+      adapter.py          # Consulta Expressa + sessão
+      consulta_expressa.py # parser consolidado de Prestações Pendentes
       mapping.py
       api_adapter.py      # API oficial OAuth2/JWT
       api_mapping.py
@@ -388,6 +397,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Execução `PARTIAL`: apenas os tipos em `completed_kinds` podem ser
   regularizados por ausência; fonte com erro ou desligada não apaga pendências
   que não foram verificadas.
+- Janela por fonte: `completed_windows` limita a regularização por ausência ao
+  período efetivamente consultado. A Consulta Expressa do Bradesco cobre 90
+  dias; parcela com vencimento fora da janela é preservada mesmo ausente.
 - Reexecutar no mesmo dia deve ser idempotente (sem duplicar parcela, pendência
   ou evento).
 
@@ -455,22 +467,29 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-Bradesco: gere a sessão com login manual (nunca salve a senha), copie o
-`state.json` para `data/sessions/bradesco.json` e rode
-`uv run python -m corretor.cli collect bradesco`. O plugin está com
-`status: discovery`; a coleta manual funciona, mas ele não entra no seed nem no
-agendador até ser promovido a `ready`. A coleta automática considera apenas
-plugins `ready`; `discovery` e `disabled` ficam fora. Com Propostas e Parcelas
-habilitadas, uma falha em uma fonte gera `PARTIAL` e não regulariza o tipo que
-não foi verificado.
+Bradesco: a fonte principal é a **Consulta Expressa → Prestações Pendentes**
+(consolidada, janela de 90 dias). Gere a sessão com login manual (nunca salve a
+senha), copie o `state.json` para `data/sessions/bradesco.json` e rode
+`uv run python -m corretor.cli collect bradesco`. Para validar o fluxo HTML,
+use `BRADESCO_MODE=html`; o modo `auto` pode escolher a API oficial se as
+credenciais estiverem preenchidas. A Consulta Expressa legada exige navegador
+**visível** (`BRADESCO_HEADLESS=false`); em servidor, usar Xvfb/noVNC. O plugin
+está com `status: discovery`; a
+coleta manual funciona, mas ele não entra no seed nem no agendador até ser
+promovido a `ready`. A coleta automática considera apenas plugins `ready`;
+`discovery` e `disabled` ficam fora. Com Parcelas e Propostas habilitadas, uma
+falha em uma fonte gera `PARTIAL` e não regulariza o tipo que não foi
+verificado; a ausência só regulariza dentro da janela de 90 dias.
 
 Configuração por ambiente (`.env`): `DATABASE_URL`, `EVIDENCE_DIR`,
 `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
-`BRADESCO_COLLECT_PARCELAS`, `BRADESCO_COLLECT_PROPOSALS`,
-`BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`.
+`BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
+`BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,
+`BRADESCO_PRESTACOES_MAX_PAGES`, `BRADESCO_HEADLESS`,
+`BRADESCO_TIMEOUT_MS`.
 
 API Bradesco: `BRADESCO_MODE` (`auto|api|html`), `BRADESCO_API_BASE_URL`,
 `BRADESCO_API_TOKEN_URL`, `BRADESCO_API_CLIENT_ID`,

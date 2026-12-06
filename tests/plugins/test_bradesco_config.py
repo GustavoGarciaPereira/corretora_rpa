@@ -20,16 +20,21 @@ def manifest() -> AdapterManifest:
     )
 
 
-def test_por_padrao_coleta_somente_propostas() -> None:
+def test_por_padrao_coleta_somente_parcelas() -> None:
     adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
-    assert adapter.collect_parcelas is False
-    assert adapter.collect_proposals is True
+    assert adapter.collect_parcelas is True
+    assert adapter.collect_proposals is False
 
 
 def test_sem_parcelas_e_sem_propostas_falha_explicitamente() -> None:
     adapter = BradescoAdapter(
         manifest(),
-        PluginContext(settings={"bradesco_collect_proposals": False}),
+        PluginContext(
+            settings={
+                "bradesco_collect_parcelas": False,
+                "bradesco_collect_proposals": False,
+            }
+        ),
     )
     with pytest.raises(AdapterNotConfigured, match="desativada"):
         adapter.fetch_pending()
@@ -40,7 +45,7 @@ def test_sem_sessao_salva_falha_como_expirada(tmp_path) -> None:
         manifest(),
         PluginContext(
             settings={
-                "bradesco_proposals_endpoint": "https://example.invalid/propostas",
+                "bradesco_consulta_expressa_url": "https://example.invalid/consulta",
                 "bradesco_state_path": str(tmp_path / "ausente.json"),
             }
         ),
@@ -71,3 +76,75 @@ def test_modo_html_forca_fallback() -> None:
         PluginContext(settings={"bradesco_mode": "html"}),
     )
     assert isinstance(adapter, BradescoAdapter)
+
+
+class FakePage:
+    def __init__(self, url: str, title: str = "", text: str = "") -> None:
+        self.url = url
+        self._title = title
+        self._text = text
+
+    def title(self) -> str:
+        return self._title
+
+    def inner_text(self, selector: str) -> str:
+        return self._text
+
+
+class FakeFrame:
+    def __init__(self, url: str, content: str = "") -> None:
+        self.url = url
+        self._content = content
+
+    def content(self) -> str:
+        return self._content
+
+
+def test_reconhece_login_por_url() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = FakePage("https://wwwn.bradescoseguros.com.br/nidp/idff/sso")
+    assert adapter._is_login_page(page) is True
+
+
+def test_reconhece_login_por_titulo() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = FakePage(
+        "https://wwwn.bradescoseguros.com.br/pnegocios/arealogada/auto/",
+        title="Access Gateway",
+    )
+    assert adapter._is_login_page(page) is True
+
+
+def test_reconhece_login_por_texto() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = FakePage(
+        "https://wwwn.bradescoseguros.com.br/pnegocios/arealogada/auto/",
+        title="Portal de Negócios",
+        text="Entre com seus dados para ter acesso às funcionalidades exclusivas.",
+    )
+    assert adapter._is_login_page(page) is True
+
+
+def test_pagina_normal_nao_e_login() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = FakePage(
+        "https://wwwn.bradescoseguros.com.br/pnegocios/arealogada/auto/servicos/consulta-expressa",
+        title="Consulta expressa | Portal de Negócios",
+        text="Painel Auto Serviços Consulta Expressa",
+    )
+    assert adapter._is_login_page(page) is False
+
+
+def test_frame_de_login_por_url() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    frame = FakeFrame("https://wwwn.bradescoseguros.com.br/nidp/idff/sso")
+    assert adapter._frame_is_login(frame) is True
+
+
+def test_frame_normal_nao_e_login() -> None:
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    frame = FakeFrame(
+        "https://wwwn.bradescoseguros.com.br/INET-ConsultaExpressa/exibirFiltrosConsulta.do",
+        content="<html><body>Consulta Expressa</body></html>",
+    )
+    assert adapter._frame_is_login(frame) is False

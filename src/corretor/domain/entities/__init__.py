@@ -1,6 +1,7 @@
 from .adapter_fetch_result import AdapterFetchResult
 from .adapter_manifest import AdapterManifest
 from .collection_run import CollectionRun
+from .fetch_window import FetchWindow
 from .installment import INSTALLMENT_KEY, Installment, installment_key
 from .insurer import Insurer
 from .pendency import Pendency
@@ -13,6 +14,7 @@ __all__ = [
     "AdapterFetchResult",
     "AdapterManifest",
     "CollectionRun",
+    "FetchWindow",
     "INSTALLMENT_KEY",
     "Insurer",
     "Installment",

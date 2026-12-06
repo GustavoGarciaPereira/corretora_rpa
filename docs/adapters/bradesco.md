@@ -4,6 +4,14 @@
 > oficial** (`docs/adapters/bradesco-api.md`): Propostas Pendentes via
 > OAuth2/JWT. Este documento descreve o fallback HTML/sessão, usado enquanto as
 > credenciais oficiais não forem liberadas.
+>
+> **Nota (2026-12-06):** a fonte principal passou a ser a **Consulta Expressa →
+> Prestações Pendentes**, que traz as parcelas em atraso de forma consolidada.
+> A fonte foi validada tecnicamente com sessão nova (`SUCCESS`, 4 itens,
+> idempotente). O detalhe está em
+> [`bradesco-consulta-expressa.md`](bradesco-consulta-expressa.md). A coleta
+> ramo a ramo e as Propostas Pendentes ficam em avaliação até a confirmação do
+> contratante.
 
 ## Portal
 
@@ -41,7 +49,11 @@ O modal promocional pode reaparecer em novas sessões. O checkbox
 `#checkbox-view` (“Não quero mais visualizar esta mensagem”) grava a dispensa
 em cookie; usar apenas se a corretora quiser suprimir esse aviso de vez.
 
-## Caminho — Parcelas em Atraso (implementado, desativado por padrão)
+## Caminho legado — Parcelas em Atraso via JSON do Auto (substituído)
+
+> A fonte principal agora é a **Consulta Expressa → Prestações Pendentes**
+> (ver [`bradesco-consulta-expressa.md`](bradesco-consulta-expressa.md)). Este
+> caminho JSON fica como referência/histórico e não é mais usado pelo adapter.
 
 1. Login manual.
 2. Home logada → **AUTO**.
@@ -187,15 +199,19 @@ snapshot parcial silencioso).
 
 ## Decisão de estratégia
 
-- [x] **API JSON** para Parcelas em Atraso.
-- [x] **HTML do endpoint** para Propostas Pendentes.
+- [x] **Consulta Expressa / Prestações Pendentes** para `PARCELA` (fonte
+  principal, consolidada, janela de 90 dias).
+- [x] **API JSON do Auto** para Parcelas em Atraso — legado, substituído pela
+  Consulta Expressa.
+- [x] **HTML do endpoint** para Propostas Pendentes (desligado por padrão).
 - [x] DOM/Playwright como fallback e para login manual.
 - [x] API/integração oficial — adapter implementado em `bradesco-api.md`;
   acesso/credenciais pendentes de onboarding.
 - [ ] Exportação XLS — avaliar como contingência.
 
-Justificativa: `/api/parcelas/v1/list` entrega JSON; propostas só têm o
-fragmento HTML. Ambos usam a mesma sessão e são normalizados para o mesmo
+Justificativa: a Consulta Expressa entrega todas as companhias/ramos em uma
+única tabela; o JSON do Auto fica como legado. Propostas só têm o
+fragmento HTML. Todos usam a mesma sessão e são normalizados para o mesmo
 contrato `RawInstallment`, diferenciados por `kind`.
 
 ## Coleta parcial e status do manifest (2026-12-01)

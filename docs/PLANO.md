@@ -1,13 +1,17 @@
 # Plano de Execução — Corretor RPA
 
-> **Status em 2026-12-01:** etapa 0 concluída; etapa 1 em andamento. O Bradesco
+> **Status em 2026-12-06:** etapa 0 concluída; etapa 1 em andamento. O Bradesco
 > já tem adapter da **API oficial** de Propostas Pendentes (OAuth2/JWT), fallback
-> HTML com sessão assistida, renovação/login automático e **Parcelas em Atraso**
-> atrás de flag; o manifest segue `discovery` e o onboarding comercial da API
-> está em **standby**. O painel cobre workflow, planilha/CSV, scheduler e
-> `/health`. A Etapa 1 já implementou coleta automática filtrada por manifest,
-> dias úteis, `PARTIAL` por fonte, retenção de evidências e proteção do
-> `/sessions`; falta o modo sombra e a promoção do plugin.
+> HTML com sessão assistida e renovação/login automático. A fonte principal de
+> **Parcelas em Atraso** passou a ser a **Consulta Expressa → Prestações
+> Pendentes**, consolidada e com janela de 90 dias; as Propostas ficam
+> desativadas por padrão. O adapter consolidado está implementado e coberto por
+> testes, mas a validação real ainda depende de uma sessão nova. O manifest
+> segue `discovery` e o onboarding comercial da API está em **standby**. O
+> painel cobre workflow, planilha/CSV, scheduler e `/health`. A Etapa 1 já
+> implementou coleta automática filtrada por manifest, dias úteis, `PARTIAL`
+> por fonte, retenção de evidências e proteção do `/sessions`; falta o modo
+> sombra e a promoção do plugin.
 >
 > **Próximo marco:** concluir o **Bradesco em produção assistida** (3 dias úteis
 > de sombra) e promover o manifest para `ready` antes de ampliar a cobertura.
@@ -92,9 +96,18 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 > de Propostas preservou a `PARCELA`; falha simulada de Parcelas gerou `PARTIAL`
 > sem regularizar o tipo não verificado.
 >
-> **Pendente:** modo sombra de 3 dias úteis, promoção do manifest para `ready`,
-> validação operacional do HTML/API e evidência com screenshot/trace quando o
-> navegador estiver disponível.
+> **Descoberta e implementação em 2026-12-06:** a fonte principal passou a ser a
+> **Consulta Expressa → Prestações Pendentes** (`/INET-ConsultaExpressa`), com
+> janela de 90 dias, paginação e parser por cabeçalho. O diff ganhou
+> `completed_windows` para não regularizar parcela fora do período consultado;
+> Propostas ficam desativadas por padrão. Coleta real com sessão nova deu
+> `SUCCESS`, 4 itens; a segunda execução deu 0 novos/0 resolvidos. O modal de
+> expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. Falta
+> comparar os 4 registros com os cards por ramo.
+>
+> **Pendente:** comparação com os cards, modo sombra de 3 dias úteis, promoção
+> do manifest para `ready`, validação operacional do HTML/API e evidência com
+> screenshot/trace quando o navegador estiver disponível.
 
 ### 1.1 Modo sombra (3 dias úteis)
 

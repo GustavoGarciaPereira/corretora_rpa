@@ -291,28 +291,37 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 |---|---|---|---|---|---|---|
 | **BRA-01** | API oficial de Propostas Pendentes | P0 | M | Bloqueado (onboarding) | Credenciais Bradesco | Credenciais no cofre; homologação validada; `BRADESCO_MODE=api`; payload e erros cobertos por teste; fallback HTML documentado |
 | **BRA-02** | Propostas Pendentes via HTML | P0 | M | Concluído | Sessão salva | Parser valida contagem contra `data-qtd-propostas-pendentes`; fixture anonimizada; erro de layout gera `AdapterError` |
-| **BRA-03** | Parcelas em Atraso via endpoint JSON | P1 | M | Concluído (flag `false`) | Endpoint e sessão | Mapeamento de todos os campos; validação de `situacaoSistemas`; teste de payload vazio e inválido |
+| **BRA-03** | Parcelas em Atraso via endpoint JSON | P1 | M | Legado (substituído pela BRA-13) | Endpoint e sessão | Mapeamento de todos os campos; validação de `situacaoSistemas`; teste de payload vazio e inválido |
 | **BRA-04** | Login automático e renovação assistida | P0 | G | Concluído | Credenciais/keyring | Duas etapas; lock e cooldown; captcha/MFA não contornado; `state.json` salvo só após área logada |
 | **BRA-05** | `PARTIAL` entre Propostas e Parcelas | P0 | M | Concluído | INT-002 | Uma fonte OK + outra com erro = `PARTIAL`; pendências da fonte falha não são regularizadas |
 | **BRA-06** | Testes de mutação do HTML de Propostas | P1 | M | Concluído | INT-007 | Classes, ordem de colunas, wrapper e labels alterados continuam cobertos ou falham explicitamente |
 | **BRA-07** | Modo sombra de 3 dias úteis | P0 | G | Pendente (operacional) | BRA-02/BRA-03 | 100% das pendências manuais no painel por 3 dias úteis consecutivos; divergências registradas em `docs/adapters/bradesco.md` |
 | **BRA-08** | Promover manifest para `ready` | P0 | P | Planejado | BRA-07 | Manifest `ready`; scheduler e seed passam a considerar o plugin; decisão documentada |
-| **BRA-09** | Decidir sobre `BRADESCO_COLLECT_PARCELAS` | P1 | P | Planejado | BRA-07 | Decisão registrada; se ligado, incluir no escopo diário, testes e sombra |
+| **BRA-09** | Decidir sobre `BRADESCO_COLLECT_PARCELAS` | P1 | P | Concluído (ligar a fonte consolidada) | BRA-13 | Decisão registrada; fonte entra no escopo diário, testes e sombra |
 | **BRA-10** | Produção assistida | P0 | M | Planejado | BRA-08, INT-003, INT-004 | Coleta em dias úteis, evidência com retenção, `/sessions` protegido, runbook e monitoramento |
 | **BRA-11** | Observabilidade do modo API/HTML | P1 | P | Planejado | BRA-01/BRA-02 | Log do modo usado; alerta em falha de autenticação; troca de modo documentada |
 | **BRA-12** | Documentação final do adapter | P1 | P | Planejado | BRA-07/BRA-08 | `docs/adapters/bradesco.md` atualizado com decisões, riscos e resultados da sombra; sem credenciais |
+| **BRA-13** | Consulta Expressa / Prestações Pendentes consolidada | P0 | G | Implementado e validado tecnicamente | Sessão e contrato | Parser por cabeçalho; janela de 90 dias; `completed_windows` no diff; Propostas desativadas; total comparado com os cards na sombra |
 
 > **Validação técnica em 2026-12-01:** coleta real de Propostas via Playwright
 > OK; Propostas + Parcelas OK em banco temporário (3 itens); reexecução
 > idempotente; coleta só de Propostas preservou a `PARCELA`; falha simulada de
 > Parcelas gerou `PARTIAL` sem regularizar o tipo não verificado. Ainda faltam
 > os 3 dias úteis de sombra (BRA-07) e a promoção do manifest (BRA-08).
+>
+> **Descoberta e validação em 2026-12-06:** o fluxo direto **Consulta Expressa →
+> Outras Consultas → Prestações Pendentes** foi mapeado e implementado. A
+> consulta cobre 90 dias, paginou em 2 páginas e retornou 4 registros únicos. A
+> coleta real com sessão nova deu `SUCCESS`, 4 itens; a segunda execução deu 0
+> novos/0 resolvidos. O modal de expiração de senha é fechado em “Mais tarde” e
+> a paginação localiza “PRÓXIMA PÁGINA” por texto. Falta comparar o total com os
+> cards por ramo e cumprir a sombra.
 
 ### Decisões e riscos do Bradesco
 
 - **API oficial:** não é bloqueio para a operação; o HTML continua sendo o fallback até a liberação.
 - **Captcha/MFA:** intervenção humana obrigatória; não automatizar.
-- **Parcelas em Atraso:** já implementadas, mas desligadas; ligar somente após validar volume, falso positivo e valor operacional.
+- **Parcelas em Atraso:** a fonte consolidada da Consulta Expressa está ligada por padrão (janela de 90 dias); a coleta ramo a ramo e o endpoint JSON antigo ficam como legado. Validar volume, falso positivo e total na sombra.
 - **Propostas x Parcelas:** são tipos distintos; o painel e a planilha já separam `PROPOSTA` e `PARCELA`.
 - **Sessão:** o `state.json` expira; a renovação assistida e o login automático precisam de monitoramento.
 - **PII:** o payload bruto do portal contém nome, CPF/CNPJ, e-mail e telefone; o domínio não persiste CPF, e as evidências seguem retenção.

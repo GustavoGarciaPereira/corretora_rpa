@@ -59,8 +59,14 @@ class Settings(BaseSettings):
         "https://wwwn.bradescoseguros.com.br/pnegocios/wps/"
         "PA_BSPN-DBoardAuto-PU/api/propostas/pendentes/v1/view"
     )
-    bradesco_collect_parcelas: bool = False
-    bradesco_collect_proposals: bool = True
+    bradesco_consulta_expressa_url: str = (
+        "https://wwwn.bradescoseguros.com.br/pnegocios/wps/myportal/"
+        "portalnegocios/arealogada/auto/servicos/consulta-expressa"
+    )
+    bradesco_collect_parcelas: bool = True
+    bradesco_collect_proposals: bool = False
+    bradesco_prestacoes_days: int = Field(default=90, ge=1, le=3650)
+    bradesco_prestacoes_max_pages: int = Field(default=500, ge=1, le=5000)
     bradesco_headless: bool = True
     bradesco_timeout_ms: int = 60_000
 
@@ -100,8 +106,11 @@ class Settings(BaseSettings):
             "bradesco_state_path": str(self.bradesco_state_path),
             "bradesco_endpoint": self.bradesco_endpoint,
             "bradesco_proposals_endpoint": self.bradesco_proposals_endpoint,
+            "bradesco_consulta_expressa_url": self.bradesco_consulta_expressa_url,
             "bradesco_collect_parcelas": self.bradesco_collect_parcelas,
             "bradesco_collect_proposals": self.bradesco_collect_proposals,
+            "bradesco_prestacoes_days": self.bradesco_prestacoes_days,
+            "bradesco_prestacoes_max_pages": self.bradesco_prestacoes_max_pages,
             "bradesco_headless": self.bradesco_headless,
             "bradesco_timeout_ms": self.bradesco_timeout_ms,
             "bradesco_mode": self.bradesco_mode,

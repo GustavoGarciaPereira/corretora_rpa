@@ -4,7 +4,7 @@ from datetime import date
 
 from corretor.application.logic import compute_diff
 from corretor.application.ports import ExistingInstallment, Snapshot
-from corretor.domain.entities import Installment, Pendency, RawInstallment
+from corretor.domain.entities import FetchWindow, Installment, Pendency, RawInstallment
 from corretor.domain.enums import PendencyKind, WorkflowStatus
 
 
@@ -25,6 +25,7 @@ def existing(
     status: WorkflowStatus,
     number: int = 1,
     due: date = date(2026, 11, 10),
+    kind: PendencyKind = PendencyKind.PARCELA,
 ) -> ExistingInstallment:
     installment = Installment(
         id=1,
@@ -40,7 +41,7 @@ def existing(
         workflow_status=status,
     )
     return ExistingInstallment(
-        kind=PendencyKind.PARCELA,
+        kind=kind,
         policy_number="0001",
         installment=installment,
         pendency=pendency,
@@ -48,7 +49,7 @@ def existing(
 
 
 def snapshot_with(item: ExistingInstallment) -> Snapshot:
-    key = (PendencyKind.PARCELA, "0001", 1, item.installment.due_date)
+    key = (item.kind, "0001", 1, item.installment.due_date)
     return Snapshot(policies={}, items={key: item})
 
 
@@ -88,3 +89,51 @@ def test_parcela_ativa_vista_nao_gera_novo_nem_ausente() -> None:
     diff = compute_diff(snapshot, [raw()])
     assert diff.new == ()
     assert diff.missing == ()
+
+
+def test_parcela_fora_da_janela_nao_e_regularizada() -> None:
+    item = existing(
+        active=True,
+        status=WorkflowStatus.DETECTADA,
+        due=date(2026, 1, 1),
+    )
+    window = FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+    diff = compute_diff(
+        snapshot_with(item),
+        [],
+        completed_kinds=frozenset({PendencyKind.PARCELA}),
+        regularization_windows={PendencyKind.PARCELA: window},
+    )
+    assert diff.missing == ()
+
+
+def test_parcela_dentro_da_janela_e_regularizada() -> None:
+    item = existing(
+        active=True,
+        status=WorkflowStatus.DETECTADA,
+        due=date(2026, 11, 10),
+    )
+    window = FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+    diff = compute_diff(
+        snapshot_with(item),
+        [],
+        completed_kinds=frozenset({PendencyKind.PARCELA}),
+        regularization_windows={PendencyKind.PARCELA: window},
+    )
+    assert len(diff.missing) == 1
+
+
+def test_janela_de_parcela_nao_afeta_proposta() -> None:
+    item = existing(
+        active=True,
+        status=WorkflowStatus.DETECTADA,
+        kind=PendencyKind.PROPOSTA,
+    )
+    window = FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+    diff = compute_diff(
+        snapshot_with(item),
+        [],
+        completed_kinds=frozenset({PendencyKind.PROPOSTA}),
+        regularization_windows={PendencyKind.PARCELA: window},
+    )
+    assert len(diff.missing) == 1

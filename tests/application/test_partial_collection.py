@@ -7,7 +7,12 @@ import pytest
 from corretor.application.dto import PendencyFilters
 from corretor.application.ports import AdapterProvider
 from corretor.application.services import CollectionService
-from corretor.domain.entities import AdapterFetchResult, AdapterManifest, RawInstallment
+from corretor.domain.entities import (
+    AdapterFetchResult,
+    AdapterManifest,
+    FetchWindow,
+    RawInstallment,
+)
 from corretor.domain.enums import InsurerState, PendencyKind, RunStatus, WorkflowStatus
 from corretor.domain.errors import AdapterError, AdapterSessionExpired
 from corretor.domain.ports import InsurerAdapter
@@ -33,12 +38,14 @@ class StaticReportAdapter:
         completed_kinds: set[PendencyKind],
         errors: tuple[str, ...] = (),
         fail_with: Exception | None = None,
+        windows: dict[PendencyKind, FetchWindow] | None = None,
     ) -> None:
         self.manifest = AdapterManifest(slug="demo", name="Demo", version="0.1.0")
         self.items = items
         self.completed_kinds = completed_kinds
         self.errors = errors
         self.fail_with = fail_with
+        self.windows = windows or {}
 
     def fetch_pending(self) -> list[RawInstallment]:
         return list(self.items)
@@ -49,6 +56,7 @@ class StaticReportAdapter:
         return AdapterFetchResult(
             items=tuple(self.items),
             completed_kinds=frozenset(self.completed_kinds),
+            completed_windows=self.windows,
             errors=self.errors,
         )
 
@@ -91,6 +99,17 @@ def test_fetch_result_rejeita_item_de_tipo_nao_concluido() -> None:
         AdapterFetchResult(
             items=(raw(1, PendencyKind.PARCELA),),
             completed_kinds=frozenset({PendencyKind.PROPOSTA}),
+        )
+
+
+def test_fetch_result_rejeita_janela_de_tipo_nao_concluido() -> None:
+    with pytest.raises(ValueError, match="janela"):
+        AdapterFetchResult(
+            items=(),
+            completed_kinds=frozenset({PendencyKind.PROPOSTA}),
+            completed_windows={
+                PendencyKind.PARCELA: FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+            },
         )
 
 
@@ -172,6 +191,54 @@ def test_todas_as_fontes_falham_geram_failed(container, store) -> None:
     assert outcome.status is RunStatus.FAILED
     assert "portal indisponível" in outcome.error
     assert store.list_runs(1)[0].status is RunStatus.FAILED
+
+
+def test_janela_regulariza_parcela_dentro_do_periodo(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    parcela = raw(1, PendencyKind.PARCELA)
+    window = FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+    adapter = StaticReportAdapter(
+        [parcela],
+        {PendencyKind.PARCELA},
+        windows={PendencyKind.PARCELA: window},
+    )
+    service = service_for(container, store, adapter)
+
+    assert service.collect("demo").status is RunStatus.SUCCESS
+
+    adapter.items = []
+    outcome = service.collect("demo")
+
+    assert outcome.resolved_count == 1
+    assert statuses_by_kind(store, container)[PendencyKind.PARCELA] is WorkflowStatus.REGULARIZADA
+
+
+def test_janela_preserva_parcela_fora_do_periodo(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    parcela = RawInstallment(
+        policy_number="PARCELA-antiga",
+        insured_name="Cliente Fictício",
+        branch="Auto",
+        installment_number=1,
+        due_date=date(2026, 1, 1),
+        amount_cents=10_000,
+        kind=PendencyKind.PARCELA,
+    )
+    window = FetchWindow(date(2026, 9, 7), date(2026, 12, 6))
+    adapter = StaticReportAdapter(
+        [parcela],
+        {PendencyKind.PARCELA},
+        windows={PendencyKind.PARCELA: window},
+    )
+    service = service_for(container, store, adapter)
+
+    assert service.collect("demo").status is RunStatus.SUCCESS
+
+    adapter.items = []
+    outcome = service.collect("demo")
+
+    assert outcome.resolved_count == 0
+    assert statuses_by_kind(store, container)[PendencyKind.PARCELA] is WorkflowStatus.DETECTADA
 
 
 def test_sessao_expirada_preserva_ultimo_sucesso(container, store) -> None:

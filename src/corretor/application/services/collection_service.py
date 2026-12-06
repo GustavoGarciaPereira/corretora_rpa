@@ -98,6 +98,13 @@ class CollectionService:
                     "raw": [asdict(item) for item in fetched.items],
                     "normalized": [asdict(item) for item in items],
                     "completed_kinds": sorted(kind.value for kind in fetched.completed_kinds),
+                    "completed_windows": {
+                        kind.value: {
+                            "start": window.start.isoformat(),
+                            "end": window.end.isoformat(),
+                        }
+                        for kind, window in fetched.completed_windows.items()
+                    },
                     "source_errors": list(fetched.errors),
                 },
             )
@@ -106,6 +113,7 @@ class CollectionService:
                 snapshot,
                 items,
                 completed_kinds=fetched.completed_kinds,
+                regularization_windows=fetched.completed_windows,
             )
             stats = self.store.apply_diff(insurer.id, diff, started)
             finished = self.clock.now()
