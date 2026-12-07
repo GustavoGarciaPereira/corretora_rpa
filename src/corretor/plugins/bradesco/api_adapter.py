@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,18 @@ from corretor.domain.errors import AdapterError, AdapterNotConfigured
 from .api_mapping import map_api_payload
 
 logger = logging.getLogger(__name__)
+
+_tls_warning_lock = threading.Lock()
+_tls_warning_emitted = False
+
+
+def _warn_tls_disabled() -> None:
+    global _tls_warning_emitted
+    with _tls_warning_lock:
+        if _tls_warning_emitted:
+            return
+        _tls_warning_emitted = True
+    logger.warning("BRADESCO_API_VERIFY_TLS=false: verificação TLS da API Bradesco desligada")
 
 
 class BradescoApiAdapter:
@@ -50,6 +63,8 @@ class BradescoApiAdapter:
         self.key_path = str(context.get("bradesco_api_key_path", "")).strip()
         self.ca_bundle = str(context.get("bradesco_api_ca_bundle", "")).strip()
         self.verify_tls = bool(context.get("bradesco_api_verify_tls", True))
+        if not self.verify_tls:
+            _warn_tls_disabled()
         self.timeout_s = int(context.get("bradesco_api_timeout_ms", 60_000)) / 1000
         self._transport = transport
         self._access_token: str | None = None
@@ -191,10 +206,14 @@ class BradescoApiAdapter:
                     token = self._get_token(client)
                     response = self._post_pendentes(client, token)
                 if response.status_code >= 400:
-                    detail = " ".join(response.text.split())[:200]
+                    # O corpo pode ecoar dados do portal; fica só na evidência
+                    # local (com retenção), nunca na mensagem exibida no painel.
                     raise AdapterError(
-                        f"API Bradesco respondeu HTTP {response.status_code}"
-                        + (f": {detail}" if detail else "")
+                        f"API Bradesco respondeu HTTP {response.status_code}",
+                        evidence={
+                            "http_status": response.status_code,
+                            "response_body": response.text[:4000],
+                        },
                     )
                 payload = response.json()
         except (AdapterError, AdapterNotConfigured):
