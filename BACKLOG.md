@@ -222,6 +222,28 @@ de erro em `/runs`/`/sessions`:
 - `/health` público expõe slugs/estados das seguradoras (sem stacktrace) —
   aceitável como sonda de infra; mitiga-se com auth (Etapa 2).
 
+## Notas da re-auditoria (2026-12-07)
+
+Verificadas as correções de SEC-01–SEC-13 no código e nos testes. Notas
+menores para acompanhar (sem bloqueio):
+
+- **Lock de coleta é por processo.** `DEFAULT_COLLECTION_LOCKS` protege dentro
+  de um único processo; com `uvicorn --workers N` cada worker teria seu lock.
+  O deploy recomendado é single-process (`docs/DEPLOY.md`); antes de adotar
+  múltiplos workers (Etapa 4), mover o lock para recurso compartilhado
+  (arquivo/porta) ou centralizar a coleta em um processo dedicado.
+- **`collect_all` pula seguradora com coleta em andamento** (log `info`, sem
+  `CollectionOutcome` na rodada). Comportamento consciente; o watchdog de
+  `STALE_AFTER_HOURS` cobre a janela. Reavaliar se o pulo silencioso causar
+  confusão no painel.
+- **`ENVIRONMENT` tem default `development`** — se o deploy esquecer de setar
+  `production`, as docs automáticas ficam abertas. Coberto pelo checklist de
+  `docs/DEPLOY.md`; considerar alerta em log quando `environment != production`
+  e `session_renewal_local_only=false`.
+- **Capturas de descoberta só são expurgadas ao rodar `discover_portal`**
+  (retenção de 30 dias na própria tool). Para higiene automática, adicionar
+  `purge_capture_dirs` ao job diário na Etapa 4.
+
 ---
 
 ## Histórico
@@ -231,3 +253,4 @@ de erro em `/runs`/`/sessions`:
 | 2026-12-07 | Backlog criado a partir da auditoria de segurança (147 testes verdes, `ruff` limpo; nenhum vazamento real encontrado) |
 | 2026-12-07 | SEC-01–SEC-13 implementados com testes de caminho de erro (197 testes verdes, `ruff` limpo). SEC-03 documentado em `docs/DEPLOY.md`; SEC-14 permanece manual e depende do dono |
 | 2026-12-07 | Validação E2E com Playwright em servidores dev/prod isolados: gate de loopback (origem LAN 403), `Origin` externo 403, docs 404 em produção, `boleto_url` sem link, CSV neutralizado, lock concorrente e erro de API sem PII na UI |
+| 2026-12-07 | Re-auditoria completa: SEC-01–SEC-13 verificados no código e nos testes (197 testes verdes, `ruff` limpo); nenhuma regressão de segurança introduzida. Notas menores registradas (lock por processo, `collect_all` pula coleta em andamento, default de `ENVIRONMENT`, expurgo de descobertas) |
