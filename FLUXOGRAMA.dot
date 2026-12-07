@@ -1,0 +1,181 @@
+digraph corretor_fluxo_geral {
+  graph [
+    rankdir=TB,
+    labelloc=t,
+    label=<<B>Corretor RPA — fluxo geral implementado</B><BR/><FONT POINT-SIZE="10">Visão macro: entradas → coleta → adapters → diff → persistência → renovação → painel · auditoria de 04/12/2026</FONT>>,
+    fontname="Helvetica",
+    fontsize=20,
+    splines=true,
+    nodesep=0.45,
+    ranksep=0.55,
+    pad=0.35,
+    bgcolor="white",
+    compound=true
+  ];
+
+  node [
+    fontname="Helvetica",
+    fontsize=11,
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#F4F6F8",
+    color="#52616F",
+    penwidth=1.2,
+    margin="0.14,0.10"
+  ];
+
+  edge [
+    fontname="Helvetica",
+    fontsize=9,
+    color="#52616F",
+    arrowsize=0.7,
+    penwidth=1.1
+  ];
+
+  /* ======================= COLUNA PRINCIPAL ======================= */
+
+  entradas [label=<
+    <B>1. Entradas</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    Web / HTMX: POST /collect · /collect/{slug} · /plugins/{slug}/collect<BR ALIGN="LEFT"/>
+    CLI: collect · seed · mark-overdue · purge-evidence · scheduler<BR ALIGN="LEFT"/>
+    Scheduler: cron em dias úteis, 08:00 America/Sao_Paulo<BR ALIGN="LEFT"/>
+    Startup: uvicorn corretor.main:app + lifespan<BR ALIGN="LEFT"/>
+    Tools: renew_bradesco.py · auto_login_bradesco.py
+    </FONT>>, fillcolor="#DCE9F7"];
+
+  bootstrap [label=<
+    <B>2. Bootstrap e composição</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    create_app() → Container (composition root)<BR ALIGN="LEFT"/>
+    PluginRegistry.discover(): manifest.yaml + plugin.py<BR ALIGN="LEFT"/>
+    init_db() + seed_demo()<BR ALIGN="LEFT"/>
+    start_scheduler() se ENABLE_SCHEDULER=true
+    </FONT>>, fillcolor="#EEF2F6"];
+
+  coleta1 [label=<
+    <B>3. Coleta — entrada</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    Container.collect / collect_all<BR ALIGN="LEFT"/>
+    ensure_insurer(slug)<BR ALIGN="LEFT"/>
+    start_run() → RUNNING
+    </FONT>>];
+
+  coleta2 [label=<
+    <B>4. Coleta — aquisição e normalização</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    Manifest: ready coleta automática · discovery manual · disabled bloqueia<BR ALIGN="LEFT"/>
+    adapter.fetch_pending_report()<BR ALIGN="LEFT"/>
+    normalize_items(): valida schema, datas, valores e duplicatas<BR ALIGN="LEFT"/>
+    evidence.save(): raw + normalized + completed_kinds + errors
+    </FONT>>];
+
+  coleta3 [label=<
+    <B>5. Coleta — diff e persistência</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    load_snapshot(): políticas, parcelas e pendências<BR ALIGN="LEFT"/>
+    compute_diff(): novo · reaberto · ausente · descartado<BR ALIGN="LEFT"/>
+    apply_diff() em transação: upsert + eventos + regularização<BR ALIGN="LEFT"/>
+    mark_overdue(): pendências abertas vencidas → VENCIDA
+    </FONT>>];
+
+  coleta4 [label=<
+    <B>6. Coleta — fechamento</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    finish_run(): SUCCESS | PARTIAL | FAILED | NEEDS_ATTENTION<BR ALIGN="LEFT"/>
+    set_insurer_run_times(): last_run_at / last_success_at<BR ALIGN="LEFT"/>
+    Falha preserva os dados anteriores<BR ALIGN="LEFT"/>
+    PARTIAL regulariza somente completed_kinds
+    </FONT>>, fillcolor="#E8E1F5"];
+
+  painel [label=<
+    <B>7. Painel, consultas e saúde</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    / : resumo + filtros + pills + “Precisa de atenção”<BR ALIGN="LEFT"/>
+    /pendencies/{id}: workflow + histórico de eventos<BR ALIGN="LEFT"/>
+    /planilha + /export-planilha.csv + /export.csv<BR ALIGN="LEFT"/>
+    /runs: últimas 50 coletas<BR ALIGN="LEFT"/>
+    /plugins: manifests + saúde + coletar agora<BR ALIGN="LEFT"/>
+    /sessions: renovar · auto-login · expirar<BR ALIGN="LEFT"/>
+    /health e /healthz: JSON; 503 se banco indisponível
+    </FONT>>, fillcolor="#E8E1F5"];
+
+  estados [label=<
+    <B>8. Estados</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    RunStatus: RUNNING → SUCCESS | PARTIAL | FAILED | NEEDS_ATTENTION<BR ALIGN="LEFT"/>
+    InsurerState: OK | RUNNING | FAILED | PARTIAL | NEEDS_ATTENTION | STALE | NEVER_COLLECTED | DISABLED<BR ALIGN="LEFT"/>
+    Workflow: DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA | VENCIDA | DESCARTADA
+    </FONT>>, shape=note, fillcolor="#F4F6F8"];
+
+  /* ======================= COLUNAS LATERAIS ======================= */
+
+  adapters [label=<
+    <B>Adapters e fontes</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    DemoAdapter: dados fictícios<BR ALIGN="LEFT"/>
+    Bradesco create_adapter(): auto | api | html<BR ALIGN="LEFT"/>
+    - API: OAuth2 → POST /pendentes → PROPOSTA<BR ALIGN="LEFT"/>
+    - HTML: Playwright + state.json<BR ALIGN="LEFT"/>
+      - Parcelas JSON: flag false por padrão<BR ALIGN="LEFT"/>
+      - Propostas HTML: flag true por padrão<BR ALIGN="LEFT"/>
+    Fonte com erro → errors → PARTIAL<BR ALIGN="LEFT"/>
+    Nenhuma fonte concluída → AdapterError → FAILED
+    </FONT>>, fillcolor="#FFE3C2"];
+
+  persistencia [label=<
+    <B>Persistência e evidências</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    SQLite / PostgreSQL<BR ALIGN="LEFT"/>
+    insurers · policies · installments<BR ALIGN="LEFT"/>
+    pendencies · pendency_events · collection_runs<BR ALIGN="LEFT"/>
+    data/evidence/{run_id}-{slug}.json<BR ALIGN="LEFT"/>
+    data/sessions/bradesco.json<BR ALIGN="LEFT"/>
+    retenção de evidências: 90 dias
+    </FONT>>, fillcolor="#E3F2E1"];
+
+  renovacao [label=<
+    <B>Renovação de sessão</B><BR ALIGN="LEFT"/>
+    <FONT POINT-SIZE="9">
+    NEEDS_ATTENTION<BR ALIGN="LEFT"/>
+    → renovação automática disponível?<BR ALIGN="LEFT"/>
+       feature + credenciais<BR ALIGN="LEFT"/>
+    → auto_login_bradesco.py (headless)<BR ALIGN="LEFT"/>
+       ou renew_bradesco.py (manual)<BR ALIGN="LEFT"/>
+    → captcha/MFA: manual, não contorna<BR ALIGN="LEFT"/>
+    → state.json + bradesco-renewal.json<BR ALIGN="LEFT"/>
+    → polling /renewal/{slug}/status<BR ALIGN="LEFT"/>
+    → sucesso: /collect/{slug}?auto_renew=false
+    </FONT>>, fillcolor="#FDE2E1"];
+
+  /* ======================= LIGAÇÕES ======================= */
+
+  entradas -> bootstrap [weight=5];
+  bootstrap -> coleta1 [weight=5];
+  coleta1 -> coleta2 [weight=5];
+  coleta2 -> coleta3 [weight=5];
+  coleta3 -> coleta4 [weight=5];
+  coleta4 -> painel [weight=5];
+  painel -> estados [style=dotted, label="exibe"];
+
+  coleta2 -> adapters [style=dashed, dir=both, label="fetch", weight=2];
+  coleta3 -> persistencia [style=dashed, dir=both, label="lê / grava", weight=2];
+  coleta4 -> renovacao [style=dashed, dir=both, label="se expirou", weight=2];
+
+  renovacao -> coleta1 [style=dashed, color="#C0504D", constraint=false, label="recoleta"];
+  persistencia -> painel [style=dashed, constraint=false, label="consultas"];
+  painel -> coleta1 [style=dashed, constraint=false, label="ações de coleta"];
+  painel -> renovacao [style=dashed, constraint=false, label="renovar / auto-login"];
+  renovacao -> persistencia [style=dotted, constraint=false, label="state/result"];
+
+  /* ======================= ALINHAMENTO ======================= */
+
+  { rank=same; entradas; }
+  { rank=same; bootstrap; }
+  { rank=same; coleta1; }
+  { rank=same; coleta2; adapters; }
+  { rank=same; coleta3; persistencia; }
+  { rank=same; coleta4; renovacao; }
+  { rank=same; painel; }
+  { rank=same; estados; }
+}
