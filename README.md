@@ -25,6 +25,7 @@ portais.
 | [`docs/BACKLOG-INTEGRACOES.md`](docs/BACKLOG-INTEGRACOES.md) | Backlog de integração das plataformas de seguradoras: ondas, critérios e checklist por portal |
 | [`AGENTS.md`](AGENTS.md) | Guia de engenharia: Clean Architecture, plugins, segurança e convenções |
 | [`docs/UX-REVIEW.md`](docs/UX-REVIEW.md) | Revisão de UX/UI e plano de melhorias para múltiplas seguradoras |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Runbook de exposição de rede, proxy reverso e checklist de segurança |
 
 ## O problema
 
@@ -279,9 +280,9 @@ uv run ruff check . && uv run ruff format --check .
 
 ### Configuração (`.env`)
 
-`DATABASE_URL`, `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`,
-`SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`,
-`STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
+`ENVIRONMENT`, `DATABASE_URL`, `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`,
+`ENABLE_SCHEDULER`, `SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`,
+`TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
 `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,
@@ -305,11 +306,21 @@ uv run ruff check . && uv run ruff format --check .
   o Git.
 - Dados de segurados são pessoais: seeds e fixtures são fictícios. O domínio
   não persiste CPF; nomes e demais dados necessários ficam nas evidências, que
-  são expurgadas após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias).
-- `/sessions` e as rotas de renovação exigem **loopback** por padrão
-  (`SESSION_RENEWAL_LOCAL_ONLY=true`). O `POST /collect` também pode iniciar
-  renovação automática; a autenticação da Etapa 2 é o pré-requisito para expor
-  o painel à equipe.
+  são expurgadas após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias). Screenshots
+  de falha do login automático seguem a mesma retenção. Quando um CPF chegar à
+  UI, use o filtro `mask_cpf` (`123.***.***-01`).
+- `/sessions`, as rotas de renovação e qualquer `POST` com renovação automática
+  exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`). O gate
+  vale para `POST /collect`, `POST /collect/{slug}` e
+  `POST /plugins/{slug}/collect` quando `auto_renew=true`.
+- `POST` de mudança de estado com `Origin` de outro site é rejeitado (403).
+  A autenticação/CSRF completos continuam na Etapa 2.
+- Com `ENVIRONMENT=production`, `/docs`, `/redoc` e `/openapi.json` ficam
+  desabilitados. Atrás de proxy reverso, siga o
+  [`docs/DEPLOY.md`](docs/DEPLOY.md) (`--proxy-headers` +
+  `--forwarded-allow-ips` restrito ao proxy).
+- Exportações CSV neutralizam células iniciadas por `=`, `+`, `-`, `@` e a
+  busca textual escapa `%`/`_`; `boleto_url` só aceita `http(s)`.
 - A solução é read-only: não paga, não emite boleto e não altera apólices.
 - Não contorna MFA/captcha; quando necessário, a coleta aguarda intervenção
   humana.

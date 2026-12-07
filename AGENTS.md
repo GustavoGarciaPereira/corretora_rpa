@@ -71,7 +71,9 @@ define **como** implementar com segurança.
   `git add rpas/corretor/...`.
 - LGPD: nomes, CPF e dados de apólice são dados pessoais. Fixtures e seeds
   devem ser **fictícios e anonimizados**; mascarar CPF no painel; definir
-  retenção de evidências (padrão: 90 dias).
+  retenção de evidências (padrão: 90 dias). O domínio não persiste CPF hoje;
+  quando um campo CPF chegar à UI, use o filtro Jinja `mask_cpf`
+  (`123.***.***-01`) e nunca renderize o valor cru.
 - Não contornar autenticação. Se o portal exigir MFA/captcha, a execução vira
   `AGUARDANDO_INTERVENCAO` e um humano conclui o login.
 - A coleta é **read-only**. Nenhum adapter pode clicar em pagar/emitir.
@@ -434,8 +436,14 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   falhar, o painel aponta para `/sessions` e mantém o erro completo.
   O endpoint de renovação abre um navegador na máquina do servidor. As rotas de
   conexão exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`) e
-  retornam `403` fora dele; o `POST /collect` também pode iniciar renovação. A
-  autenticação da Etapa 2 é o pré-requisito para acesso remoto.
+  retornam `403` fora dele; o `POST /collect` também pode iniciar renovação. O
+  gate vale para `POST /collect`, `POST /collect/{slug}` e
+  `POST /plugins/{slug}/collect` quando `auto_renew=true`. Atrás de proxy
+  reverso no mesmo host, use uvicorn com `--proxy-headers` e
+  `--forwarded-allow-ips` restrito ao proxy (ver `docs/DEPLOY.md`). `POST` de
+  mudança de estado com `Origin` de outro site é rejeitado (403); CSRF completo
+  fica para a Etapa 2. A autenticação da Etapa 2 é o pré-requisito para acesso
+  remoto.
 - O painel tem a seção **“Precisa de atenção”** com estado por seguradora
   (falha, parcial, aguardando intervenção, desatualizada, sem coleta), resumo
   amigável, **detalhes técnicos** expansíveis e ação por seguradora
@@ -481,8 +489,8 @@ promovido a `ready`. A coleta automática considera apenas plugins `ready`;
 falha em uma fonte gera `PARTIAL` e não regulariza o tipo que não foi
 verificado; a ausência só regulariza dentro da janela de 90 dias.
 
-Configuração por ambiente (`.env`): `DATABASE_URL`, `EVIDENCE_DIR`,
-`EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
+Configuração por ambiente (`.env`): `ENVIRONMENT`, `DATABASE_URL`,
+`EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
