@@ -232,6 +232,32 @@ fonte entra como **parcial** e será avaliado um fallback por ramo.
   coleta consolidada exige navegador visível (`BRADESCO_HEADLESS=false`); em
   servidor, usar Xvfb/noVNC.
 
+## Execução em background (Xvfb)
+
+O portal rejeita headless, então o Chrome precisa ser “headed”. Para rodar sem
+janela na tela do operador, use um display virtual:
+
+- `tools/collect_bradesco_background.sh`: coleta via CLI no Xvfb.
+- `tools/run_panel_background.sh`: sobe o painel/uvicorn no Xvfb; o botão
+  **“Coletar agora”** do `/plugins` e o scheduler também rodam sem janela.
+  O painel continua acessível em `http://127.0.0.1:8001`; para outra porta,
+  use `PORT=6060 tools/run_panel_background.sh`.
+
+Com o painel rodando no Xvfb, o `/sessions` abriria o navegador no display
+virtual. Para renovar manualmente, rode em outro terminal, no display real:
+
+```bash
+DISPLAY=:0 uv run python tools/renew_bradesco.py \
+  --state data/sessions/bradesco.json \
+  --result data/sessions/bradesco-renewal.json \
+  --url "https://wwwn.bradescoseguros.com.br/pnegocios2/wps/portal/portaldenegociosnovo/" \
+  --timeout 600
+```
+
+A sessão expira rápido: faça o login visível e rode a coleta em seguida. O
+auto-login continua dependendo de credenciais no keyring e pode cair em
+captcha/MFA; nesse caso, a intervenção manual é obrigatória.
+
 ## Pendências
 
 1. Comparar os **4 registros** com a soma dos cards por ramo e com a expectativa
