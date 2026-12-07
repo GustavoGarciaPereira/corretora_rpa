@@ -107,6 +107,34 @@ def test_start_nao_abre_dois_workers(tmp_path, monkeypatch) -> None:
     assert len(spawned) == 1
 
 
+def test_resultado_de_sucesso_remove_screenshot_anterior(tmp_path) -> None:
+    manager = SessionRenewalManager(settings(tmp_path))
+    screenshot = manager.result_path.with_suffix(".png")
+    screenshot.parent.mkdir(parents=True, exist_ok=True)
+    screenshot.write_bytes(b"conteudo-sensivel")
+    _write_result(manager, "success")
+
+    status = manager.status()
+
+    assert status.status == "success"
+    assert not screenshot.exists()
+
+
+def test_inicio_de_renovacao_remove_screenshot_anterior(tmp_path, monkeypatch) -> None:
+    manager = SessionRenewalManager(settings(tmp_path))
+    screenshot = manager.result_path.with_suffix(".png")
+    screenshot.parent.mkdir(parents=True, exist_ok=True)
+    screenshot.write_bytes(b"conteudo-sensivel")
+    spawned: list[FakeProcess] = []
+    monkeypatch.setattr(renewal_module.subprocess, "Popen", _fake_popen(spawned))
+    monkeypatch.setattr(renewal_module, "credentials_available", lambda settings: True)
+
+    status = manager.start(auto=True)
+
+    assert status.status == "running"
+    assert not screenshot.exists()
+
+
 def test_cooldown_evita_nova_tentativa_apos_falha(tmp_path, monkeypatch) -> None:
     manager = SessionRenewalManager(settings(tmp_path))
     _write_result(manager, "error")

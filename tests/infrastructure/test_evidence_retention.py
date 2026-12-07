@@ -44,3 +44,17 @@ def test_container_expurga_com_a_retencao_configurada(container, settings) -> No
     assert removed == 1
     assert not old.exists()
     assert recent.exists()
+
+
+def test_container_expurga_screenshots_de_sessao(container, settings) -> None:
+    sessions_dir = settings.bradesco_state_path.parent
+    old_screenshot = sessions_dir / "login-antigo.png"
+    recent_screenshot = sessions_dir / "login-recente.png"
+    touch_with_age(old_screenshot, 91)
+    touch_with_age(recent_screenshot, 1)
+
+    removed = container.purge_evidence()
+
+    assert removed == 1
+    assert not old_screenshot.exists()
+    assert recent_screenshot.exists()

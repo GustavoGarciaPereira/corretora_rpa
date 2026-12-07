@@ -95,6 +95,10 @@ class SessionRenewalManager:
             )
 
         result = self._read()
+        if result is not None and result.status == "success":
+            # Uma renovação bem-sucedida não deve deixar o screenshot de uma
+            # falha anterior (que pode conter CPF/CNPJ) no disco.
+            self.result_path.with_suffix(".png").unlink(missing_ok=True)
         if result is not None and result.status in {
             "success",
             "error",
@@ -163,6 +167,7 @@ class SessionRenewalManager:
         existed = self.settings.bradesco_state_path.exists()
         self.settings.bradesco_state_path.unlink(missing_ok=True)
         self.result_path.unlink(missing_ok=True)
+        self.result_path.with_suffix(".png").unlink(missing_ok=True)
         return existed
 
     def wait(self, timeout: float | None = None) -> RenewalStatus:
@@ -218,6 +223,9 @@ class SessionRenewalManager:
 
             self.result_path.parent.mkdir(parents=True, exist_ok=True)
             self.result_path.unlink(missing_ok=True)
+            # Screenshots de falhas anteriores podem conter CPF/CNPJ; não
+            # devem sobreviver a uma nova tentativa nem a um login bem-sucedido.
+            self.result_path.with_suffix(".png").unlink(missing_ok=True)
             started_at = datetime.now(UTC)
             self._write("running", message, started_at=started_at)
 

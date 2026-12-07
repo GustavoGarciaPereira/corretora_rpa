@@ -41,6 +41,10 @@ uv run --python 3.12 --with playwright python tools/discover_portal.py \
 # Smoke test sem interface e sem espera (não serve para login)
 uv run --python 3.12 --with playwright python tools/discover_portal.py \
   --slug teste --url https://example.com --headless --no-wait
+
+# Remove capturas com mais de 30 dias antes de iniciar (padrão)
+uv run --python 3.12 --with playwright python tools/discover_portal.py \
+  --slug bradesco --retention-days 30
 ```
 
 Durante a execução:
@@ -66,6 +70,13 @@ Em `data/discovery/<slug>/<timestamp>/`:
 `state.json`, `trace.zip`, `page.png` e `page.html` podem conter **dados
 pessoais e tokens de sessão**. A pasta `data/` é ignorada pelo Git; não
 compartilhe nem commite esses arquivos.
+
+Por padrão, o script remove capturas com mais de **30 dias** antes de iniciar
+(`--retention-days`, use `0` para desativar). O expurgo cobre apenas
+`<output-root>/<slug>/<timestamp>/`, incluindo o `state.json` daquela captura.
+Arquivos de sessão em `data/sessions/` não são afetados por esse comando. Para
+dados fora do repositório, aplique também a política de descarte do sistema
+operacional/backup.
 
 ## `capture_bradesco_parcelas.py`
 

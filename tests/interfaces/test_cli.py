@@ -64,3 +64,21 @@ def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
     assert main(["purge-evidence"]) == 0
     assert not old.exists()
     assert "1 evidência(s) removida(s)" in capsys.readouterr().out
+
+
+def test_cli_purge_evidence_remove_screenshot_de_sessao(monkeypatch, tmp_path, capsys) -> None:
+    sessions_dir = tmp_path / "sessions"
+    sessions_dir.mkdir()
+    old = sessions_dir / "bradesco-renewal.png"
+    old.write_bytes(b"conteudo-sensivel")
+    timestamp = (datetime.now(UTC) - timedelta(days=91)).timestamp()
+    os.utime(old, (timestamp, timestamp))
+
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("EVIDENCE_RETENTION_DAYS", "90")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("BRADESCO_STATE_PATH", str(sessions_dir / "bradesco.json"))
+
+    assert main(["purge-evidence"]) == 0
+    assert not old.exists()
+    assert "1 evidência(s) removida(s)" in capsys.readouterr().out

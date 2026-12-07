@@ -19,6 +19,7 @@ from corretor.domain.enums import RunStatus
 from .clock import SystemClock
 from .config import Settings
 from .evidence import FileEvidenceStore
+from .evidence.retention import purge_files_older_than
 from .persistence import Database, SqlAlchemyStore
 from .plugins import PluginRegistry
 from .renewal import SessionRenewalManager
@@ -172,9 +173,19 @@ class Container:
 
     def purge_evidence(self) -> int:
         cutoff = self.clock.now() - timedelta(days=self.settings.evidence_retention_days)
-        removed = self.evidence.purge_older_than(cutoff)
+        evidence_removed = self.evidence.purge_older_than(cutoff)
+        screenshots_removed = purge_files_older_than(
+            self.settings.bradesco_state_path.parent,
+            "*.png",
+            cutoff,
+        )
+        removed = evidence_removed + screenshots_removed
         if removed:
-            logger.info("expurgo de evidências: %s arquivo(s) removido(s)", removed)
+            logger.info(
+                "expurgo: %s evidência(s) e %s screenshot(s) removido(s)",
+                evidence_removed,
+                screenshots_removed,
+            )
         return removed
 
     def stale_before(self) -> datetime:

@@ -92,6 +92,10 @@ async def _wait_for_login_step(page, timeout: float) -> str | None:
     return None
 
 
+def _clear_screenshot(result_path: Path) -> None:
+    result_path.with_suffix(".png").unlink(missing_ok=True)
+
+
 async def _capture_screenshot(page, result_path: Path) -> str:
     screenshot_path = result_path.with_suffix(".png")
     try:
@@ -127,6 +131,7 @@ async def auto_login(args: argparse.Namespace) -> int:
     result_path = Path(args.result).expanduser()
     state_path = Path(args.state).expanduser()
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    _clear_screenshot(result_path)
 
     settings = Settings()
     try:
@@ -199,6 +204,7 @@ async def auto_login(args: argparse.Namespace) -> int:
                         temporary = state_path.with_suffix(state_path.suffix + ".tmp")
                         await context.storage_state(path=str(temporary))
                         os.replace(temporary, state_path)
+                        _clear_screenshot(result_path)
                         write_result(
                             result_path,
                             "success",

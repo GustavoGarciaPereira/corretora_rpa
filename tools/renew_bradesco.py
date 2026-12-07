@@ -22,6 +22,10 @@ from playwright.async_api import async_playwright
 from corretor.infrastructure.bradesco_login import is_logged_in_page
 
 
+def _clear_screenshot(result_path: Path) -> None:
+    result_path.with_suffix(".png").unlink(missing_ok=True)
+
+
 def write_result(
     result_path: Path,
     status: str,
@@ -45,6 +49,7 @@ def write_result(
 async def renew(args: argparse.Namespace) -> int:
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
+    _clear_screenshot(result_path)
     deterministic_error = None
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
         deterministic_error = (
@@ -94,6 +99,7 @@ async def renew(args: argparse.Namespace) -> int:
                 temporary = state_path.with_suffix(state_path.suffix + ".tmp")
                 await context.storage_state(path=str(temporary))
                 os.replace(temporary, state_path)
+                _clear_screenshot(result_path)
                 write_result(
                     result_path,
                     "success",

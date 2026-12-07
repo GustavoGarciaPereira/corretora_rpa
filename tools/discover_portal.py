@@ -25,6 +25,8 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from playwright.async_api import Browser, BrowserContext, Page, Response, async_playwright
 
+from corretor.infrastructure.evidence.retention import purge_capture_dirs
+
 PORTALS = {
     "bradesco": ("https://wwwn.bradescoseguros.com.br/pnegocios2/wps/portal/portaldenegociosnovo/"),
     "allianz": "https://www.allianznet.com.br/ngx-azb-epac/public/home",
@@ -77,6 +79,10 @@ async def discover(args: argparse.Namespace) -> int:
     if args.state and not Path(args.state).exists():
         print(f"[erro] storage_state não encontrado: {args.state}")
         return 2
+
+    removed = purge_capture_dirs(Path(args.output_root), args.retention_days)
+    if removed:
+        print(f"[retenção] {removed} captura(s) antiga(s) removida(s).")
 
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     output_dir = Path(args.output_root) / args.slug / timestamp
@@ -240,6 +246,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-root",
         default="data/discovery",
         help="Diretório raiz das capturas (padrão: data/discovery)",
+    )
+    parser.add_argument(
+        "--retention-days",
+        type=int,
+        default=30,
+        help="Remove capturas mais antigas que este número de dias (0 desativa; padrão: 30)",
     )
     parser.add_argument(
         "--headless",
