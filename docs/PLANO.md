@@ -102,11 +102,15 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 > `completed_windows` para não regularizar parcela fora do período consultado;
 > Propostas ficam desativadas por padrão. Coleta real com sessão nova deu
 > `SUCCESS`, 4 itens; a segunda execução deu 0 novos/0 resolvidos. O modal de
-> expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. Falta
-> comparar os 4 registros com os cards por ramo.
+> expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados.
 >
-> **Pendente:** comparação com os cards, modo sombra de 3 dias úteis, promoção
-> do manifest para `ready`, validação operacional do HTML/API e evidência com
+> **Dia 1 da sombra em 2026-12-07:** coleta pelo botão `/plugins` com sessão
+> aberta deu `SUCCESS`, 4 itens, 0 novos/0 resolvidos; os 4 registros se
+> distribuem em `186/515` (1), `244/927` (2) e `244/990` (1). Falta confirmar os
+> cards por ramo e cumprir 2026-12-08 e 2026-12-09.
+>
+> **Pendente:** confirmação dos cards, dias 08–09/12 da sombra, promoção do
+> manifest para `ready`, validação operacional do HTML/API e evidência com
 > screenshot/trace quando o navegador estiver disponível.
 
 ### 1.1 Modo sombra (3 dias úteis)
@@ -114,13 +118,16 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 - Comparar diariamente o resultado automático com a conferência manual no
   portal.
 - Registrar divergências, tempo economizado e falhas em
-  `docs/adapters/bradesco.md`, **sem credenciais**.
+  `docs/adapters/bradesco-consulta-expressa.md`, **sem credenciais**.
 - Só promover quando **100% das pendências encontradas manualmente** aparecerem
   no painel por **3 dias úteis consecutivos**.
+- **Em andamento (1/3):** 2026-12-07, `SUCCESS`, 4 itens, 0 novos/0 resolvidos;
+  falta a confirmação dos cards por ramo. Próximos dias úteis: 08 e 09/12.
 
 ### 1.2 Promoção controlada do plugin
 
-- Promover o manifest de `discovery` para `ready` após o modo sombra. **Pendente.**
+- Promover o manifest de `discovery` para `ready` após o modo sombra.
+  **Pendente (sombra 1/3 em 07/12).**
 - A coleta (scheduler, CLI e web) respeita o status do manifest: a rotina
   automática considera apenas `ready`; a coleta manual de `discovery` é
   permitida com aviso; `disabled` é bloqueado. **Implementado.**

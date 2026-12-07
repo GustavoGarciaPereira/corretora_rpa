@@ -13,7 +13,7 @@ parcela esquecida pode deixar o cliente sem cobertura e gerar perda de comissão
 novidades, listar no painel e registrar evidências. Alertas externos e
 integração com ERP/CRM ficam para fases posteriores.
 
-**Estado em 2026-12-06:** etapa 0 concluída; etapa 1 em andamento. Painel
+**Estado em 2026-12-07:** etapa 0 concluída; etapa 1 em andamento. Painel
 FastAPI + Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O
 plugin Bradesco tem **adapter da API oficial** de Propostas Pendentes
 (OAuth2/JWT), mas o onboarding comercial está em **standby**; a operação usa o
@@ -22,16 +22,18 @@ Atraso** passou a ser a **Consulta Expressa → Prestações Pendentes**,
 consolidada, com janela de **90 dias**; a coleta ramo a ramo e as Propostas
 ficam desativadas por padrão (`BRADESCO_COLLECT_PARCELAS=true`,
 `BRADESCO_COLLECT_PROPOSALS=false`). A fonte consolidada foi validada
-tecnicamente em 2026-12-06 (`SUCCESS`, 4 itens, idempotente); o modal de
+tecnicamente em 2026-12-06 (`SUCCESS`, 4 itens, idempotente); o dia 1 da
+sombra, em 2026-12-07, coletou pelo `/plugins` com `SUCCESS`, 4 itens,
+0 novos/0 resolvidos. O modal de
 expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. A página
 `/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
 manifest, roda em dias úteis, distingue `PARTIAL` por fonte, expira evidências
 após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias) e restringe `/sessions` ao
-loopback. **Próximo marco:** comparar os 4 registros com os cards por ramo,
-concluir 3 dias úteis de sombra, promover o Bradesco para `ready` e só então
-iniciar a Allianz (Etapa 1 do `docs/PLANO.md`).
+loopback. **Próximo marco:** confirmar os cards por ramo do dia 1, concluir
+08–09/12 da sombra, promover o Bradesco para `ready` e só então iniciar a
+Allianz (Etapa 1 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 

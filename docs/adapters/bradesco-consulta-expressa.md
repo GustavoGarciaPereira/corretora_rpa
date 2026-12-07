@@ -258,11 +258,34 @@ A sessão expira rápido: faça o login visível e rode a coleta em seguida. O
 auto-login continua dependendo de credenciais no keyring e pode cair em
 captcha/MFA; nesse caso, a intervenção manual é obrigatória.
 
+## Modo sombra (em andamento)
+
+Critério do `docs/PLANO.md` (1.1): 100% das pendências da conferência manual no
+painel por **3 dias úteis consecutivos**, com divergências registradas sem
+credenciais. A referência manual é a soma dos cards **Parcelas em Atraso** por
+Cia/Ramo. 2026-12-06 foi domingo e não conta como dia útil.
+
+| Dia útil | Coleta | Itens | Novos | Resolvidos | Cia/Ramo | Conferência manual | Resultado |
+|---|---|---|---|---|---|---|---|
+| 2026-12-07 (seg) | `SUCCESS` via `/plugins` | 4 | 0 | 0 | `186/515`=1, `244/927`=2, `244/990`=1 | pendente: confirmar os três cards | 1/3, aguardando cards |
+| 2026-12-08 (ter) | | | | | | | |
+| 2026-12-09 (qua) | | | | | | | |
+
+Observações:
+
+- A coleta de 07/12 usou uma sessão já aberta; o fluxo de renovação do
+  `/plugins` não foi exercitado nesse dia (coberto por testes).
+- O contador do card capturado na descoberta de 06/12 mostrava 1 “Outras em
+  atraso”. Como ele não identifica o Cia/Ramo, não serve sozinho como
+  conferência; a comparação deve ser feita nos três cards por ramo.
+- Só promover o manifest para `ready` quando os três dias fecharem com 100% de
+  correspondência.
+
 ## Pendências
 
-1. Comparar os **4 registros** com a soma dos cards por ramo e com a expectativa
-   do contratante. Se o total não bater, tratar a fonte como parcial e avaliar
-   o fallback por ramo.
+1. Confirmar os **4 registros** contra a soma dos cards por ramo (o dia 1 já foi
+   coletado; ver “Modo sombra”). Se o total não bater, tratar a fonte como
+   parcial e avaliar o fallback por ramo.
 2. Confirmar que `Valor prêmio.` é o valor devido da parcela.
 3. Decidir o destino das propostas já abertas no banco (o histórico está
    preservado; nada é descartado automaticamente).
@@ -279,4 +302,6 @@ commitar**):
 - `trace.zip`: trace do Playwright, iniciado após o login;
 - `state.json` / `state-final.json`: sessão (sensível).
 
-Expurgar conforme a política de retenção após a análise.
+As capturas de 30/10/2026 foram expurgadas em 07/12/2026 por estarem fora da
+retenção de 30 dias. A captura de 06/12 permanece até a confirmação dos cards
+por ramo; depois deve ser expurgada.
