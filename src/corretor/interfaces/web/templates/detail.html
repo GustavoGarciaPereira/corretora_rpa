@@ -39,7 +39,8 @@
       <div><span>Data da ação</span><strong>{{ p.action_date|datebr }}</strong></div>
       <div><span>Data limite</span><strong>{{ p.deadline|datebr }}</strong></div>
       <div><span>Boleto</span><strong>
-        {% if p.boleto_url %}<a href="{{ p.boleto_url }}" target="_blank" rel="noopener">abrir</a>
+        {% set boleto_link = p.boleto_url|safe_url %}
+        {% if boleto_link %}<a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">abrir</a>
         {% else %}{{ p.boleto_code or "—" }}{% endif %}
       </strong></div>
       <div><span>ID externo</span><strong>{{ p.external_id or "—" }}</strong></div>

@@ -2,10 +2,31 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 from corretor.domain.entities import RawInstallment, installment_key
 from corretor.domain.enums import PendencyKind
 from corretor.domain.errors import ValidationError
+
+SAFE_URL_SCHEMES = frozenset({"http", "https"})
+
+
+def sanitize_url(value: str | None) -> str:
+    """Mantém apenas URLs http(s) absolutas; qualquer outro scheme vira vazio."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if any(ord(char) < 0x20 for char in text):
+        return ""
+    try:
+        parsed = urlsplit(text)
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() not in SAFE_URL_SCHEMES:
+        return ""
+    if not parsed.hostname:
+        return ""
+    return text
 
 
 def normalize_items(raw_items: Iterable[RawInstallment]) -> list[RawInstallment]:
@@ -22,7 +43,7 @@ def normalize_items(raw_items: Iterable[RawInstallment]) -> list[RawInstallment]
         insured_name = str(raw.insured_name).strip()
         branch = str(raw.branch).strip() or "NÃO INFORMADO"
         producer = str(raw.producer or "").strip()
-        boleto_url = str(raw.boleto_url or "").strip()
+        boleto_url = sanitize_url(raw.boleto_url)
         boleto_code = str(raw.boleto_code or "").strip()
         external_id = str(raw.external_id or "").strip()
         alerts = str(raw.alerts or "").strip()

@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pytest
 
-from corretor.application.logic import normalize_items
+from corretor.application.logic import normalize_items, sanitize_url
 from corretor.domain.entities import RawInstallment
 from corretor.domain.errors import ValidationError
 
@@ -51,3 +51,28 @@ def test_rejeita_valor_negativo() -> None:
 def test_rejeita_segurado_sem_nome() -> None:
     with pytest.raises(ValidationError):
         normalize_items([raw(insured_name="  ")])
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("https://portal.example/boleto/1", "https://portal.example/boleto/1"),
+        ("HTTP://portal.example/boleto/1", "HTTP://portal.example/boleto/1"),
+        ("javascript:alert(1)", ""),
+        ("data:text/html,<script>alert(1)</script>", ""),
+        ("//evil.example/boleto", ""),
+        ("/boleto/relativo", ""),
+        ("", ""),
+        (None, ""),
+        ("https://portal.example/\nset-cookie", ""),
+    ],
+)
+def test_sanitiza_scheme_do_boleto(value, expected) -> None:
+    assert sanitize_url(value) == expected
+
+
+def test_item_com_boleto_perigoso_entra_sem_link() -> None:
+    items = normalize_items([raw(boleto_url="javascript:alert(1)")])
+
+    assert len(items) == 1
+    assert items[0].boleto_url == ""

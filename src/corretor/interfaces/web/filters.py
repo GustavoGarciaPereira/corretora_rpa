@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from jinja2 import Environment
+
+from corretor.application.logic import sanitize_url
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
@@ -35,8 +38,24 @@ def short(value: str | None, length: int = 90) -> str:
     return text[: length - 1] + "…"
 
 
+def safe_url(value: str | None) -> str:
+    return sanitize_url(value)
+
+
+def mask_cpf(value: str | None) -> str:
+    """Mascara CPF para exibição: 123.***.***-01."""
+    digits = re.sub(r"\D", "", value or "")
+    if not digits:
+        return ""
+    if len(digits) != 11:
+        return "***"
+    return f"{digits[:3]}.***.***-{digits[-2:]}"
+
+
 def register_filters(env: Environment) -> None:
     env.filters["brl"] = brl
     env.filters["datebr"] = datebr
     env.filters["datetimebr"] = datetimebr
     env.filters["short"] = short
+    env.filters["safe_url"] = safe_url
+    env.filters["mask_cpf"] = mask_cpf

@@ -11,6 +11,7 @@ from corretor.application.dto import OPEN_FILTER
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
+from ..csv_safety import neutralize_csv_row
 from ..dependencies import get_container, get_store, get_templates
 from .common import dashboard_context, filters_from_query
 
@@ -67,22 +68,24 @@ def export_planilha(
     writer.writerow(HEADERS)
     for row in rows:
         writer.writerow(
-            [
-                row.action_date.strftime("%d/%m/%Y") if row.action_date else "",
-                row.insurer_name,
-                row.kind.label,
-                row.insured_name,
-                row.branch,
-                row.payment_method,
-                row.due_date.strftime("%d/%m/%Y"),
-                row.installment_number,
-                row.adjusted_vigency,
-                row.action,
-                row.producer,
-                row.new_due_date.strftime("%d/%m/%Y") if row.new_due_date else "",
-                row.deadline.strftime("%d/%m/%Y") if row.deadline else "",
-                row.spreadsheet_status,
-            ]
+            neutralize_csv_row(
+                [
+                    row.action_date.strftime("%d/%m/%Y") if row.action_date else "",
+                    row.insurer_name,
+                    row.kind.label,
+                    row.insured_name,
+                    row.branch,
+                    row.payment_method,
+                    row.due_date.strftime("%d/%m/%Y"),
+                    row.installment_number,
+                    row.adjusted_vigency,
+                    row.action,
+                    row.producer,
+                    row.new_due_date.strftime("%d/%m/%Y") if row.new_due_date else "",
+                    row.deadline.strftime("%d/%m/%Y") if row.deadline else "",
+                    row.spreadsheet_status,
+                ]
+            )
         )
     content = "\ufeff" + buffer.getvalue()
     return Response(

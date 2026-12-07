@@ -10,6 +10,7 @@ from corretor.application.dto import OPEN_FILTER
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
+from ..csv_safety import neutralize_csv_row
 from ..dependencies import get_container, get_store
 from .common import filters_from_query
 
@@ -51,23 +52,25 @@ def export_csv(
     writer.writerow(HEADERS)
     for row in rows:
         writer.writerow(
-            [
-                row.insurer_name,
-                row.kind.label,
-                row.insured_name,
-                row.policy_number,
-                row.branch,
-                row.installment_number,
-                row.due_date.strftime("%d/%m/%Y"),
-                f"{row.amount_cents / 100:.2f}".replace(".", ",") if row.amount_cents else "",
-                row.workflow_status.label,
-                row.producer,
-                row.action,
-                row.new_due_date.strftime("%d/%m/%Y") if row.new_due_date else "",
-                row.deadline.strftime("%d/%m/%Y") if row.deadline else "",
-                row.boleto_code,
-                row.alerts,
-            ]
+            neutralize_csv_row(
+                [
+                    row.insurer_name,
+                    row.kind.label,
+                    row.insured_name,
+                    row.policy_number,
+                    row.branch,
+                    row.installment_number,
+                    row.due_date.strftime("%d/%m/%Y"),
+                    f"{row.amount_cents / 100:.2f}".replace(".", ",") if row.amount_cents else "",
+                    row.workflow_status.label,
+                    row.producer,
+                    row.action,
+                    row.new_due_date.strftime("%d/%m/%Y") if row.new_due_date else "",
+                    row.deadline.strftime("%d/%m/%Y") if row.deadline else "",
+                    row.boleto_code,
+                    row.alerts,
+                ]
+            )
         )
     content = "\ufeff" + buffer.getvalue()
     return Response(

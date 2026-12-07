@@ -481,12 +481,15 @@ class SqlAlchemyStore:
             stmt = stmt.where(PendencyModel.workflow_status == status.value)
 
         if filters.q:
-            term = f"%{filters.q.strip()}%"
+            escaped = (
+                filters.q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            term = f"%{escaped}%"
             stmt = stmt.where(
                 or_(
-                    PolicyModel.insured_name.ilike(term),
-                    PolicyModel.policy_number.ilike(term),
-                    InsurerModel.name.ilike(term),
+                    PolicyModel.insured_name.ilike(term, escape="\\"),
+                    PolicyModel.policy_number.ilike(term, escape="\\"),
+                    InsurerModel.name.ilike(term, escape="\\"),
                 )
             )
 

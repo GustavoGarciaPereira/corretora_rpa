@@ -45,8 +45,9 @@
   <td>{{ p.producer or "—" }}</td>
   <td class="row-actions">
     <a href="/pendencies/{{ p.id }}">Detalhes</a>
-    {% if p.boleto_url %}
-      <a href="{{ p.boleto_url }}" target="_blank" rel="noopener">Boleto</a>
+    {% set boleto_link = p.boleto_url|safe_url %}
+    {% if boleto_link %}
+      <a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">Boleto</a>
     {% elif p.boleto_code %}
       <span class="muted small">Boleto {{ p.boleto_code }}</span>
     {% endif %}
