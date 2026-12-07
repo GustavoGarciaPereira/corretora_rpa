@@ -267,7 +267,7 @@ Cia/Ramo. 2026-12-06 foi domingo e não conta como dia útil.
 
 | Dia útil | Coleta | Itens | Novos | Resolvidos | Cia/Ramo | Conferência manual | Resultado |
 |---|---|---|---|---|---|---|---|
-| 2026-12-07 (seg) | `SUCCESS` via `/plugins` | 4 | 0 | 0 | `186/515`=1, `244/927`=2, `244/990`=1 | pendente: confirmar os três cards | 1/3, aguardando cards |
+| 2026-12-07 (seg) | `SUCCESS` via `/plugins` | 4 | 0 | 0 | `186/515`=1, `244/927`=2, `244/990`=1 | confirmado pelo operador: cards batem | 1/3 confirmado |
 | 2026-12-08 (ter) | | | | | | | |
 | 2026-12-09 (qua) | | | | | | | |
 
@@ -283,9 +283,9 @@ Observações:
 
 ## Pendências
 
-1. Confirmar os **4 registros** contra a soma dos cards por ramo (o dia 1 já foi
-   coletado; ver “Modo sombra”). Se o total não bater, tratar a fonte como
-   parcial e avaliar o fallback por ramo.
+1. Repetir a conferência dos **4 registros** contra os cards por ramo nos dias
+   08–09/12. O dia 1 (07/12) foi confirmado pelo operador. Se algum dia não
+   bater, tratar a fonte como parcial e avaliar o fallback por ramo.
 2. Confirmar que `Valor prêmio.` é o valor devido da parcela.
 3. Decidir o destino das propostas já abertas no banco (o histórico está
    preservado; nada é descartado automaticamente).

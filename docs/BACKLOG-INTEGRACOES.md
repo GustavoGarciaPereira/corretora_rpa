@@ -295,7 +295,7 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 | **BRA-04** | Login automático e renovação assistida | P0 | G | Concluído | Credenciais/keyring | Duas etapas; lock e cooldown; captcha/MFA não contornado; `state.json` salvo só após área logada |
 | **BRA-05** | `PARTIAL` entre Propostas e Parcelas | P0 | M | Concluído | INT-002 | Uma fonte OK + outra com erro = `PARTIAL`; pendências da fonte falha não são regularizadas |
 | **BRA-06** | Testes de mutação do HTML de Propostas | P1 | M | Concluído | INT-007 | Classes, ordem de colunas, wrapper e labels alterados continuam cobertos ou falham explicitamente |
-| **BRA-07** | Modo sombra de 3 dias úteis | P0 | G | Em andamento (1/3) | BRA-02/BRA-03 | 100% das pendências manuais no painel por 3 dias úteis consecutivos; divergências registradas em `docs/adapters/bradesco-consulta-expressa.md` |
+| **BRA-07** | Modo sombra de 3 dias úteis | P0 | G | Em andamento (1/3 confirmado) | BRA-02/BRA-03 | 100% das pendências manuais no painel por 3 dias úteis consecutivos; divergências registradas em `docs/adapters/bradesco-consulta-expressa.md` |
 | **BRA-08** | Promover manifest para `ready` | P0 | P | Planejado | BRA-07 | Manifest `ready`; scheduler e seed passam a considerar o plugin; decisão documentada |
 | **BRA-09** | Decidir sobre `BRADESCO_COLLECT_PARCELAS` | P1 | P | Concluído (ligar a fonte consolidada) | BRA-13 | Decisão registrada; fonte entra no escopo diário, testes e sombra |
 | **BRA-10** | Produção assistida | P0 | M | Planejado | BRA-08, INT-003, INT-004 | Coleta em dias úteis, evidência com retenção, `/sessions` protegido, runbook e monitoramento |
@@ -316,8 +316,8 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 > novos/0 resolvidos. O modal de expiração de senha é fechado em “Mais tarde” e
 > a paginação localiza “PRÓXIMA PÁGINA” por texto. **Dia 1 da sombra em
 > 2026-12-07:** `SUCCESS` via `/plugins`, 4 itens, 0 novos/0 resolvidos,
-> distribuídos em `186/515` (1), `244/927` (2) e `244/990` (1). Falta confirmar
-> os cards por ramo e cumprir 08–09/12.
+> distribuídos em `186/515` (1), `244/927` (2) e `244/990` (1); os cards por
+> ramo confirmaram o total. Falta cumprir 08–09/12.
 
 ### Decisões e riscos do Bradesco
 

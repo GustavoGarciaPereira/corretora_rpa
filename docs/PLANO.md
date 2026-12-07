@@ -106,12 +106,12 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 >
 > **Dia 1 da sombra em 2026-12-07:** coleta pelo botão `/plugins` com sessão
 > aberta deu `SUCCESS`, 4 itens, 0 novos/0 resolvidos; os 4 registros se
-> distribuem em `186/515` (1), `244/927` (2) e `244/990` (1). Falta confirmar os
-> cards por ramo e cumprir 2026-12-08 e 2026-12-09.
+> distribuem em `186/515` (1), `244/927` (2) e `244/990` (1) e os cards por ramo
+> confirmaram o total. Falta cumprir 2026-12-08 e 2026-12-09.
 >
-> **Pendente:** confirmação dos cards, dias 08–09/12 da sombra, promoção do
-> manifest para `ready`, validação operacional do HTML/API e evidência com
-> screenshot/trace quando o navegador estiver disponível.
+> **Pendente:** dias 08–09/12 da sombra, promoção do manifest para `ready`,
+> validação operacional do HTML/API e evidência com screenshot/trace quando o
+> navegador estiver disponível.
 
 ### 1.1 Modo sombra (3 dias úteis)
 
@@ -121,8 +121,9 @@ e promover o plugin com segurança, sem ampliar a cobertura.
   `docs/adapters/bradesco-consulta-expressa.md`, **sem credenciais**.
 - Só promover quando **100% das pendências encontradas manualmente** aparecerem
   no painel por **3 dias úteis consecutivos**.
-- **Em andamento (1/3):** 2026-12-07, `SUCCESS`, 4 itens, 0 novos/0 resolvidos;
-  falta a confirmação dos cards por ramo. Próximos dias úteis: 08 e 09/12.
+- **Em andamento (1/3 confirmado):** 2026-12-07, `SUCCESS`, 4 itens,
+  0 novos/0 resolvidos; cards por ramo confirmados pelo operador. Próximos dias
+  úteis: 08 e 09/12.
 
 ### 1.2 Promoção controlada do plugin
 
