@@ -15,6 +15,7 @@ from corretor.domain.errors import (
     AdapterError,
     AdapterNotConfigured,
     AdapterSessionExpired,
+    CollectionInProgressError,
     NotFoundError,
 )
 from corretor.domain.ports import InsurerAdapter, ReportedInsurerAdapter
@@ -23,6 +24,7 @@ from ..dto import CollectionOutcome
 from ..logic.diff import compute_diff
 from ..logic.normalization import normalize_items
 from ..ports import AdapterProvider, EvidenceStore, Store
+from .collection_lock_registry import DEFAULT_COLLECTION_LOCKS, CollectionLockRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -34,11 +36,13 @@ class CollectionService:
         provider: AdapterProvider,
         evidence: EvidenceStore,
         clock,
+        locks: CollectionLockRegistry | None = None,
     ) -> None:
         self.store = store
         self.provider = provider
         self.evidence = evidence
         self.clock = clock
+        self.locks = locks or DEFAULT_COLLECTION_LOCKS
 
     def _manifest(self, slug: str) -> AdapterManifest | None:
         for manifest in self.provider.manifests():
@@ -69,6 +73,12 @@ class CollectionService:
         )
 
     def collect(self, slug: str) -> CollectionOutcome:
+        with self.locks.hold(slug) as acquired:
+            if not acquired:
+                raise CollectionInProgressError(f"coleta já em andamento: {slug}")
+            return self._collect(slug)
+
+    def _collect(self, slug: str) -> CollectionOutcome:
         insurer = self.store.get_insurer_by_slug(slug)
         if insurer is None:
             raise NotFoundError(f"seguradora não cadastrada: {slug}")
@@ -168,6 +178,8 @@ class CollectionService:
                 continue
             try:
                 outcomes.append(self.collect(insurer.slug))
+            except CollectionInProgressError:
+                logger.info("coleta de %s já em andamento; ignorando nesta rodada", insurer.slug)
             except Exception as exc:  # noqa: BLE001
                 logger.exception("falha ao coletar %s", insurer.slug)
                 outcomes.append(
@@ -192,11 +204,18 @@ class CollectionService:
         error = str(exc) or exc.__class__.__name__
         evidence_path = ""
         if run.id is not None:
+            payload: dict[str, object] = {
+                "error": error,
+                "error_type": exc.__class__.__name__,
+            }
+            details = getattr(exc, "evidence", None)
+            if isinstance(details, dict) and details:
+                payload["details"] = details
             try:
                 evidence_path = self.evidence.save(
                     run_id=run.id,
                     insurer_slug=insurer.slug,
-                    payload={"error": error, "error_type": exc.__class__.__name__},
+                    payload=payload,
                     error=error,
                 )
             except Exception:  # noqa: BLE001 - evidência não pode esconder a falha original

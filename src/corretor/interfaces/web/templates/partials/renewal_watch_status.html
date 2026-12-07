@@ -1,10 +1,11 @@
 {% set status = renewal.status %}
+{% set renewal_url = "/renewal/" ~ slug ~ "/status" ~ ("?mode=plugins" if mode == "plugins" else "") %}
 <div id="renewal-watch-{{ slug }}" class="renewal-watch" aria-live="polite"
      {% if status == 'running' %}
-     hx-get="/renewal/{{ slug }}/status"
+     hx-get="{{ renewal_url }}"
      hx-trigger="every 2s"
      hx-swap="outerHTML"
-     {% elif status == 'success' %}
+     {% elif status == 'success' and mode != 'plugins' %}
      hx-post="/collect/{{ slug }}?auto_renew=false"
      hx-trigger="load"
      hx-target="#dashboard-content"
@@ -21,8 +22,18 @@
   </p>
   {% elif status == 'success' %}
   <div class="flash success">
-    <strong>Conexão renovada.</strong> Coletando os dados de {{ name }}…
+    <strong>Conexão renovada.</strong>
+    {% if mode == 'plugins' %}
+    A sessão foi salva; colete novamente para atualizar os dados.
+    {% else %}
+    Coletando os dados de {{ name }}…
+    {% endif %}
   </div>
+  {% if mode == 'plugins' %}
+  <form method="post" action="/plugins/{{ slug }}/collect?auto_renew=false">
+    <button class="btn primary" type="submit">Coletar agora</button>
+  </form>
+  {% endif %}
   {% elif status == 'idle' %}
   <div class="flash warning">
     A renovação não está em andamento.

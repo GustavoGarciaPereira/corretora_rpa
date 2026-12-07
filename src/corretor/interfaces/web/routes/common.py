@@ -103,7 +103,7 @@ def _is_filtered(filters: PendencyFilters) -> bool:
     )
 
 
-def _active_renewal_watch(container: Container, health: list[InsurerHealth]) -> list[dict]:
+def active_renewal_watch(container: Container, health: list[InsurerHealth]) -> list[dict]:
     if container.renewal.status().status != "running":
         return []
     names = {item.slug: item.name for item in health}
@@ -144,7 +144,7 @@ def dashboard_context(
         "message": message,
         "message_kind": message_kind,
         "error_items": _error_items(health),
-        "renewal_watch": _active_renewal_watch(container, health),
+        "renewal_watch": active_renewal_watch(container, health),
     }
 
 

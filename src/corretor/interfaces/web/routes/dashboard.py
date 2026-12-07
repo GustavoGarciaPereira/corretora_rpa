@@ -6,10 +6,11 @@ from fastapi.templating import Jinja2Templates
 
 from corretor.application.dto import OPEN_FILTER
 from corretor.domain.enums import RunStatus
-from corretor.domain.errors import NotFoundError
+from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
+from ..access import require_local_for_auto_renew
 from ..dependencies import get_container, get_store, get_templates
 from .common import filters_from_query, render_dashboard
 
@@ -63,6 +64,7 @@ def collect_now(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
+    require_local_for_auto_renew(request, container, auto_renew)
     outcomes = container.collect_all(auto_renew=auto_renew, wait_for_renewal=False)
     successes = sum(1 for outcome in outcomes if outcome.ok)
     partials = [outcome for outcome in outcomes if outcome.partial]
@@ -128,10 +130,22 @@ def collect_one(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
+    require_local_for_auto_renew(request, container, auto_renew)
     try:
         outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CollectionInProgressError:
+        return render_dashboard(
+            templates,
+            request,
+            store,
+            container,
+            filters_from_query("", OPEN_FILTER, ""),
+            partial=True,
+            message=f"Já existe uma coleta em andamento para {slug}. Aguarde a conclusão.",
+            message_kind="warning",
+        )
 
     renewal_watch = _renewal_watch([outcome])
     attention = (

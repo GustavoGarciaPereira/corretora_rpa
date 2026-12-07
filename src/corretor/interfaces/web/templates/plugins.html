@@ -14,6 +14,12 @@
 <div class="flash {{ message_kind }}">{{ message }}</div>
 {% endif %}
 
+{% for item in renewal_watch %}
+{% set slug = item.slug %}
+{% set name = item.name %}
+{% include "partials/plugin_renewal_watch.html" %}
+{% endfor %}
+
 {% if plugin_errors %}
 <div class="flash error">
   <strong>{{ plugin_errors|length }} seguradora(s) com erro de carregamento</strong>

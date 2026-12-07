@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 from datetime import date
+
+import pytest
 
 from corretor.application.dto import PendencyFilters
 from corretor.application.ports import AdapterProvider
 from corretor.application.services import CollectionService
+from corretor.application.services.collection_lock_registry import DEFAULT_COLLECTION_LOCKS
 from corretor.domain.entities import AdapterManifest, RawInstallment
 from corretor.domain.enums import InsurerState, RunStatus, WorkflowStatus
-from corretor.domain.errors import AdapterError
+from corretor.domain.errors import AdapterError, CollectionInProgressError
 from corretor.domain.ports import InsurerAdapter
 
 
@@ -191,3 +195,69 @@ def test_plugin_disabled_e_bloqueado_na_coleta_explicita(container, store) -> No
 
     assert outcome.status is RunStatus.FAILED
     assert "desativado" in outcome.error
+
+
+class EvidenceErrorAdapter:
+    manifest = AdapterManifest(slug="demo", name="Demo", version="0.1.0")
+
+    def fetch_pending(self) -> list[RawInstallment]:
+        raise AdapterError(
+            "API respondeu HTTP 500",
+            evidence={"response_body": "CPF 12345678901; detalhe interno"},
+        )
+
+
+def test_busca_textual_escapa_wildcards(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticAdapter(
+        [
+            raw(1, policy="100%"),
+            raw(2, policy="100X"),
+            raw(3, policy="A_B"),
+            raw(4, policy="AXB"),
+        ]
+    )
+    service_for(container, store, adapter).collect("demo")
+    today = container.clock.today()
+
+    percent = store.list_pendencies(PendencyFilters(q="100%"), today)
+    assert [view.policy_number for view in percent] == ["100%"]
+
+    underscore = store.list_pendencies(PendencyFilters(q="A_B"), today)
+    assert [view.policy_number for view in underscore] == ["A_B"]
+
+
+def test_coleta_simultanea_do_mesmo_slug_e_bloqueada(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    service = service_for(container, store, StaticAdapter([raw(1)]))
+
+    with DEFAULT_COLLECTION_LOCKS.hold("demo") as acquired:
+        assert acquired is True
+        with pytest.raises(CollectionInProgressError):
+            service.collect("demo")
+
+
+def test_collect_all_ignora_slug_com_coleta_em_andamento(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    service = service_for(container, store, StaticAdapter([raw(1)]))
+
+    with DEFAULT_COLLECTION_LOCKS.hold("demo") as acquired:
+        assert acquired is True
+        assert service.collect_all() == []
+
+
+def test_detalhe_sensivel_da_api_fica_apenas_na_evidencia(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    service = service_for(container, store, EvidenceErrorAdapter())
+
+    outcome = service.collect("demo")
+
+    assert outcome.status is RunStatus.FAILED
+    assert outcome.error == "API respondeu HTTP 500"
+    run = store.list_runs(1)[0]
+    assert run.error == "API respondeu HTTP 500"
+    assert "12345678901" not in (run.error or "")
+    document = json.loads(
+        container.evidence.base_dir.joinpath(f"{run.id:06d}-demo.json").read_text(encoding="utf-8")
+    )
+    assert document["payload"]["details"]["response_body"].startswith("CPF 12345678901")

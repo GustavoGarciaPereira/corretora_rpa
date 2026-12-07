@@ -7,11 +7,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from corretor.domain.enums import RunStatus
-from corretor.domain.errors import NotFoundError
+from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
+from ..access import require_local_for_auto_renew
 from ..dependencies import get_container, get_store, get_templates
+from .common import active_renewal_watch
 
 router = APIRouter()
 
@@ -31,6 +33,7 @@ def _plugins_context(
         "plugin_errors": container.plugins.errors,
         "health_by_slug": {item.slug: item for item in health},
         "orphan_insurers": orphan_insurers,
+        "renewal_watch": active_renewal_watch(container, health),
         "bradesco_state_exists": container.settings.bradesco_state_path.exists(),
         "bradesco_state_path": container.settings.bradesco_state_path,
     }
@@ -63,21 +66,37 @@ def plugins(
 @router.post("/plugins/{slug}/collect")
 def collect_plugin(
     slug: str,
+    request: Request,
+    auto_renew: bool = True,
     container: Container = Depends(get_container),
 ):
+    require_local_for_auto_renew(request, container, auto_renew)
     try:
-        outcome = container.collect(slug, auto_renew=True, wait_for_renewal=True)
+        outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CollectionInProgressError:
+        query = urlencode(
+            {
+                "message": f"Já existe uma coleta em andamento para {slug}. Aguarde.",
+                "message_kind": "warning",
+            }
+        )
+        return RedirectResponse(url=f"/plugins?{query}", status_code=303)
 
-    if outcome.ok:
+    if outcome.renewal_started:
+        message_kind = "warning"
+        message = f"{outcome.insurer_name}: sessão expirada. Renovando conexão em segundo plano…"
+    elif outcome.ok:
         message_kind = "success"
+        message = f"{outcome.insurer_name}: {outcome.status.label}"
     elif outcome.status is RunStatus.FAILED:
         message_kind = "error"
+        message = f"{outcome.insurer_name}: {outcome.status.label}"
     else:
         message_kind = "warning"
-    message = f"{outcome.insurer_name}: {outcome.status.label}"
-    if outcome.status is RunStatus.NEEDS_ATTENTION:
-        message += ". Renove a conexão em Conexões."
+        message = f"{outcome.insurer_name}: {outcome.status.label}"
+        if outcome.status is RunStatus.NEEDS_ATTENTION:
+            message += ". Renove a conexão em Conexões."
     query = urlencode({"message": message, "message_kind": message_kind})
     return RedirectResponse(url=f"/plugins?{query}", status_code=303)

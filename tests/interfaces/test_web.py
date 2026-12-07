@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from corretor.application.dto import CollectionOutcome, PendencyFilters
 from corretor.domain.enums import RunStatus, WorkflowStatus
-from corretor.domain.errors import NotFoundError
+from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.interfaces.web.app import create_app
 
 
@@ -322,6 +322,69 @@ def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
         assert response.headers["location"].startswith("/plugins?")
         page = client.get(response.headers["location"])
         assert "Bradesco Seguros: Sucesso" in page.text
+
+
+def test_coleta_manual_de_plugin_nao_bloqueia_por_renovacao(settings, monkeypatch) -> None:
+    from corretor.infrastructure.renewal import RenewalStatus
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        monkeypatch.setattr(
+            container.renewal,
+            "status",
+            lambda: RenewalStatus("running", "entrando no portal"),
+        )
+        calls = {}
+
+        def fake_collect(slug, **kwargs):
+            calls.update(kwargs)
+            return CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Bradesco Seguros",
+                status=RunStatus.NEEDS_ATTENTION,
+                renewal_started=True,
+            )
+
+        monkeypatch.setattr(container, "collect", fake_collect)
+        response = client.post("/plugins/bradesco/collect", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert calls == {"auto_renew": True, "wait_for_renewal": False}
+        page = client.get(response.headers["location"])
+        assert "Renovando conexão em segundo plano" in page.text
+        assert 'hx-get="/renewal/bradesco/status?mode=plugins"' in page.text
+
+
+def test_coleta_manual_de_plugin_em_andamento_mostra_aviso(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+
+        def raise_busy(slug, **kwargs):
+            raise CollectionInProgressError(f"coleta já em andamento: {slug}")
+
+        monkeypatch.setattr(container, "collect", raise_busy)
+        response = client.post("/plugins/demo/collect", follow_redirects=False)
+
+        assert response.status_code == 303
+        page = client.get(response.headers["location"])
+        assert "Já existe uma coleta em andamento para demo" in page.text
+
+
+def test_coleta_de_uma_seguradora_em_andamento_mostra_aviso(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+
+        def raise_busy(slug, **kwargs):
+            raise CollectionInProgressError(f"coleta já em andamento: {slug}")
+
+        monkeypatch.setattr(container, "collect", raise_busy)
+        response = client.post("/collect/demo")
+
+        assert response.status_code == 200
+        assert "Já existe uma coleta em andamento para demo" in response.text
 
 
 def test_coleta_manual_de_plugin_inexistente_retorna_404(settings, monkeypatch) -> None:
