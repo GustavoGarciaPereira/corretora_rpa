@@ -6,12 +6,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 
+from .access import origin_is_same_site
 from .filters import register_filters
 from .routes import ROUTERS
 
@@ -39,8 +41,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             container.shutdown()
 
-    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    docs_enabled = settings.environment.strip().lower() == "development"
+    app = FastAPI(
+        title=settings.app_name,
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
     app.state.container = container
+
+    @app.middleware("http")
+    async def reject_cross_origin_state_change(request: Request, call_next):
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin = request.headers.get("origin", "")
+            if origin and not origin_is_same_site(
+                origin,
+                request.headers.get("host", request.url.netloc),
+                request.url.scheme,
+            ):
+                return JSONResponse(
+                    {"detail": "Origem não permitida para alteração de estado"},
+                    status_code=403,
+                )
+        return await call_next(request)
 
     @app.middleware("http")
     async def log_request_duration(request: Request, call_next):

@@ -7,24 +7,8 @@ from fastapi.templating import Jinja2Templates
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
+from ..access import require_local_access
 from ..dependencies import get_container, get_store, get_templates
-
-LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
-
-
-def require_local_access(
-    request: Request,
-    container: Container = Depends(get_container),
-) -> None:
-    if not container.settings.session_renewal_local_only:
-        return
-    host = request.client.host if request.client else ""
-    if host not in LOCAL_HOSTS:
-        raise HTTPException(
-            status_code=403,
-            detail="Conexões só podem ser gerenciadas a partir da máquina local",
-        )
-
 
 router = APIRouter(dependencies=[Depends(require_local_access)])
 
@@ -151,6 +135,7 @@ def renewal_status(
 def renewal_watch_status(
     slug: str,
     request: Request,
+    mode: str = "dashboard",
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
@@ -164,5 +149,6 @@ def renewal_watch_status(
             "slug": slug,
             "name": _portal_name(container, slug),
             "renewal": container.renewal.status(),
+            "mode": "plugins" if mode == "plugins" else "dashboard",
         },
     )
