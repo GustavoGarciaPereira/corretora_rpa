@@ -20,8 +20,9 @@
 >
 > **Decisão de 2026-12-10:** a **descoberta somente leitura** da Allianz foi
 > antecipada a pedido do contratante para reduzir o risco de acesso e mapear a
-> fonte. Ela não entra em produção antes de o Bradesco fechar a sombra; o
-> Bradesco continua em `discovery` e a sombra será retomada.
+> fonte. O plugin foi implementado e validado tecnicamente no mesmo dia; ele
+> não entra em produção antes de a sombra da Allianz e a do Bradesco fecharem.
+> O Bradesco continua em `discovery` e a sombra será retomada.
 
 ## Princípios
 
@@ -43,7 +44,7 @@
 | 0 | Fundação: Clean Architecture + plugins + adapter demo + painel + testes | 1–2 dias | **Concluída** |
 | 1 | Bradesco em produção assistida: sombra, promoção, dias úteis, `PARTIAL`, retenção e proteção do `/sessions` | 3–5 dias | **Em andamento** |
 | 2 | Operação diária e segurança: autenticação/papéis, watchdog com alerta, digest e workflow auditável | 1–1,5 semana | Pendente |
-| 3 | Cobertura e resiliência: Allianz, receita declarativa, testes de mutação e Porto | 2–3 semanas | **Em andamento (descoberta Allianz)** |
+| 3 | Cobertura e resiliência: Allianz, receita declarativa, testes de mutação e Porto | 2–3 semanas | **Em andamento (Allianz validada; sombra pendente)** |
 | 4 | Infraestrutura e deploy: Alembic/Postgres/Docker, backup, métricas e runbook | 1 semana | Pendente |
 | 5 | Integração com ERP/CRM via API/webhook idempotente | 1 semana | Pendente |
 
@@ -225,8 +226,8 @@ de layout sem aumentar o risco operacional.
   `docs/adapters/allianz.md` em 2026-12-10 (login manual, Network/DevTools,
   tela de Parcelas Inadimplentes e CSV do `GerarArquivoServlet`). Plugin
   implementado como `discovery`, com parser CSV, iteração por `Ramo/Ramo BR` e
-  testes; validação real pendente de sessão. MFA/captcha e termos de uso ainda
-  a validar.
+  testes; validação real em 2026-12-10 deu `SUCCESS` com 3 itens e idempotência.
+  Falta a sombra de 3 dias úteis; MFA/captcha e termos de uso ainda a validar.
 - Estratégia de coleta, nesta ordem: **API oficial > endpoint interno (XHR/JSON)
   > DOM com Playwright**.
 - **Receita declarativa** (`mode: recipe`): loader, `recipe.yaml` versionado por

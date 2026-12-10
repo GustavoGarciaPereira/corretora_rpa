@@ -1,8 +1,8 @@
 # Allianz — descoberta do portal
 
-> **Status:** descoberta de **Parcelas Inadimplentes** concluída e plugin
-> implementado em 2026-12-10 (status `discovery`). A validação real ainda
-> depende de uma sessão nova; a captura de 10/12 expirou.
+> **Status:** descoberta de **Parcelas Inadimplentes** concluída, plugin
+> implementado e **validado tecnicamente** em 2026-12-10 (status `discovery`).
+> Falta a sombra de 3 dias úteis e a promoção para `ready`.
 >
 > **Escopo:** parcelas em atraso (`PARCELA`), somente leitura. Propostas
 > pendentes ficam fora desta etapa.
@@ -216,7 +216,19 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
 - Totais com `ramo` vazio: retornou apenas `1211`; não havia outros ramos com
   inadimplência no portfólio nessa data.
 - Captura e trace locais em `data/discovery/allianz/20261210T123300Z/`
-  (contêm PII/sessão; **não commitar**; expurgar após a implementação).
+  (contêm PII/sessão; **não commitar**; expurgar após a sombra/promoção).
+
+### Validação do plugin (2026-12-10)
+
+- `AllianzAdapter.fetch_pending_report()` real, via Playwright: `SUCCESS`,
+  **3 itens**, `completed_kinds = {PARCELA}`, sem erros, 3 apólices distintas,
+  1 ramo (`1211 - Automóvel`), valores positivos e 3 prazos preenchidos.
+- `uv run python -m corretor.cli collect allianz`: `SUCCESS`, 3 itens,
+  **3 novas**.
+- Repetição imediata: `SUCCESS`, 3 itens, **0 novas/0 resolvidas**
+  (idempotente).
+- Painel: **7 pendências abertas** (3 Allianz + 4 Bradesco).
+- A coleta não alterou o Bradesco e não houve erro de sessão.
 
 ## Implementação (2026-12-10)
 
@@ -235,17 +247,17 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
   export, sessão expirada, CSV inválido e configuração. Suite verde e
   `ruff` limpo.
 - A sessão continua manual; não há auto-login da Allianz nesta etapa.
-- **Validação real pendente:** a captura de 10/12 expirou antes da coleta;
-  é preciso gerar um `state.json` novo.
+- **Validação real concluída em 2026-12-10:** o adapter retornou 3 itens e a
+  coleta no banco foi idempotente.
 
 ## Próximos passos
 
 1. ~~Implementar o plugin `allianz` com `status: discovery`.~~ Concluído.
 2. ~~Configurar sessão e URLs por ambiente.~~ Concluído.
 3. ~~Parser CSV + fixture + testes.~~ Concluído.
-4. Pendente: coleta real com sessão nova; conferir `SUCCESS`, 3 itens e
-   idempotência.
+4. ~~Coleta real com sessão nova; `SUCCESS`, 3 itens e idempotência.~~
+   Concluído em 2026-12-10.
 5. Pendente: sombra de 3 dias úteis, comparando com os totais da tela, antes
    de promover o manifest para `ready`.
 6. Pendente: expurgar a captura `data/discovery/allianz/20261210T123300Z/`
-   após a validação (contém PII/sessão).
+   após a sombra/promoção (contém PII/sessão).

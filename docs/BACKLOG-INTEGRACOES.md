@@ -342,7 +342,7 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 | **ALL-02** | Descoberta assistida | P1 | M | Concluído (parcelas) | ALL-01 | Login manual; captura de URL final, frames, rede, screenshot, HTML e trace; documentação em `docs/adapters/allianz.md` sem credenciais |
 | **ALL-03** | Decisão de estratégia | P1 | P | Concluído (CSV interno) | ALL-02 | Sem API oficial identificada; CSV do `GerarArquivoServlet` como fonte principal e HTML como fallback, registrado em `docs/adapters/allianz.md` |
 | **ALL-04** | Mapeamento e validação | P1 | M | Concluído | ALL-03 | Campos para `RawInstallment`, tipo (`PARCELA`/`PROPOSTA`), apólice, parcela, vencimento, valor, produtor e boleto; regras de validação; mapa em `docs/adapters/allianz.md` (boleto não existe no CSV) |
-| **ALL-05** | Implementação do adapter/receita | P1 | G | Implementado (validação real pendente) | ALL-04, INT-006 | Plugin CSV com iteração `Ramo/Ramo BR`, snapshot completo e erros explícitos; validação real depende de sessão |
+| **ALL-05** | Implementação do adapter/receita | P1 | G | Concluído (validação real) | ALL-04, INT-006 | Plugin CSV com iteração `Ramo/Ramo BR`, snapshot completo e erros explícitos; validação real em 2026-12-10 com 3 itens |
 | **ALL-06** | Fixtures e testes de contrato | P1 | M | Concluído | ALL-05 | Fixture CSV anonimizada; caminho feliz, sessão expirada, CSV inválido, colunas ausentes/extras e configuração |
 | **ALL-07** | Testes de mutação de HTML | P1 | M | Parcial (CSV, sem DOM) | ALL-05, INT-007 | Reordenação/colunas extras do CSV cobertas; fallback DOM não implementado |
 | **ALL-08** | Sessão e credenciais | P1 | M | Em andamento (sessão manual) | INT-005 | Login manual/automático conforme o portal; MFA/captcha sem bypass; renovação e status |
@@ -357,6 +357,10 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 > havia 1 ramo (`1211 - Automóvel`) com 3 apólices/3 parcelas, e a soma do CSV
 > conferiu com a tela. Sessão por `JSESSIONID` e `state.json`; sem captcha
 > detectado; renovação ainda manual. Propostas ficam fora do escopo.
+>
+> **Validação real do plugin em 2026-12-10:** `SUCCESS` com 3 itens; a primeira
+> coleta criou 3 pendências e a repetição deu 0 novas/0 resolvidas. Painel com
+> 3 Allianz + 4 Bradesco. Falta a sombra de 3 dias úteis.
 
 ### Perguntas a responder na descoberta da Allianz
 

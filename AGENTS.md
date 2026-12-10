@@ -1,5 +1,14 @@
 # AGENTS.md — Corretor RPA
 
+## 0. Fluxo de trabalho (aprovação antes do commit)
+
+- Nenhuma alteração é commitada sem **aprovação explícita** do contratante.
+- Antes de pedir aprovação, o agente roda `pytest`, `ruff check` e
+  `ruff format --check` e apresenta um resumo do diff e os comandos executados.
+- O contratante revisa o diff, roda os testes e responde **“ok”**.
+- Só depois do “ok” o commit é feito; se o contratante preferir, ele mesmo
+  commita.
+
 ## 1. Visão geral
 
 Automação para uma corretora de seguros monitorar **parcelas pendentes** nos
@@ -28,15 +37,16 @@ sombra, em 2026-12-07, coletou pelo `/plugins` com `SUCCESS`, 4 itens,
 expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. O plugin
 **Allianz** foi implementado em 2026-12-10 como `discovery`: a fonte é o CSV
 de **Parcelas Inadimplentes** (`GerarArquivoServlet`), com iteração por
-`Ramo`/`Ramo BR`; testes verdes e validação real pendente de sessão. A página
+`Ramo`/`Ramo BR`; a validação real deu `SUCCESS` com 3 itens e a repetição foi
+idempotente (0 novas/0 resolvidas). A página
 `/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
 manifest, roda em dias úteis, distingue `PARTIAL` por fonte, expira evidências
 após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias) e restringe `/sessions` ao
-loopback. **Próximo marco:** validar o plugin Allianz com sessão real e
-concluir os dias úteis restantes da sombra do Bradesco; depois promover o
-Bradesco para `ready` (Etapa 1 do `docs/PLANO.md`).
+loopback. **Próximo marco:** concluir a sombra de 3 dias úteis da Allianz e
+os dias úteis restantes da sombra do Bradesco; depois promover os manifests
+para `ready` (Etapas 1 e 3 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 
