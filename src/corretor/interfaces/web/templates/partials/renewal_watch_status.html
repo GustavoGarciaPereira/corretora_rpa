@@ -9,7 +9,7 @@
      hx-post="/collect/{{ slug }}?auto_renew=false"
      hx-trigger="load"
      hx-target="#dashboard-content"
-     hx-swap="outerHTML"
+     hx-swap="innerHTML"
      hx-indicator="#loading"
      {% endif %}>
   {% if status == 'running' %}

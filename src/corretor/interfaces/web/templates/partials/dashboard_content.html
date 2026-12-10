@@ -62,7 +62,7 @@
         <a class="btn primary" href="/sessions">Renovar conexão</a>
         {% endif %}
         <form hx-post="/collect/{{ item.slug }}" hx-target="#dashboard-content"
-              hx-swap="outerHTML" hx-indicator="#loading">
+              hx-swap="innerHTML" hx-indicator="#loading">
           <button class="btn {% if not item.needs_session %}primary{% endif %}" type="submit">
             {{ item.retry_label }}
           </button>
