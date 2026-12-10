@@ -92,6 +92,13 @@ class Settings(BaseSettings):
     bradesco_api_verify_tls: bool = True
     bradesco_api_timeout_ms: int = 60_000
 
+    allianz_state_path: Path = BASE_DIR / "data" / "sessions" / "allianz.json"
+    allianz_legacy_url: str = "https://www.allianznet.com.br/drbl13/avencer/control.do"
+    allianz_export_url: str = "https://www.allianznet.com.br/drbl13/GerarArquivoServlet"
+    allianz_headless: bool = False
+    allianz_timeout_ms: int = 60_000
+    allianz_max_pages: int = Field(default=50, ge=1, le=500)
+
     @property
     def plugin_path_list(self) -> list[Path]:
         if not self.plugin_paths.strip():
@@ -138,3 +145,19 @@ class Settings(BaseSettings):
             "bradesco_api_verify_tls": self.bradesco_api_verify_tls,
             "bradesco_api_timeout_ms": self.bradesco_api_timeout_ms,
         }
+
+    @property
+    def allianz_context(self) -> dict[str, object]:
+        return {
+            "allianz_state_path": str(self.allianz_state_path),
+            "allianz_legacy_url": self.allianz_legacy_url,
+            "allianz_export_url": self.allianz_export_url,
+            "allianz_headless": self.allianz_headless,
+            "allianz_timeout_ms": self.allianz_timeout_ms,
+            "allianz_max_pages": self.allianz_max_pages,
+        }
+
+    @property
+    def plugin_context(self) -> dict[str, object]:
+        """Contexto compartilhado por todos os plugins embutidos."""
+        return {**self.bradesco_context, **self.allianz_context}

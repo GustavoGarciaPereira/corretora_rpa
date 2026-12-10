@@ -1,0 +1,9 @@
+slug: allianz
+name: Allianz Seguros
+version: 0.1.0
+description: Parcelas inadimplentes via CSV da tela legada da Allianznet
+mode: python
+status: discovery
+capabilities:
+  - read_only
+requires_session: true

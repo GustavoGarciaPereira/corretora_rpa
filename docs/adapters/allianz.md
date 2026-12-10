@@ -1,7 +1,8 @@
 # Allianz — descoberta do portal
 
-> **Status:** descoberta de **Parcelas Inadimplentes** concluída em 2026-12-10.
-> O adapter ainda **não** foi implementado.
+> **Status:** descoberta de **Parcelas Inadimplentes** concluída e plugin
+> implementado em 2026-12-10 (status `discovery`). A validação real ainda
+> depende de uma sessão nova; a captura de 10/12 expirou.
 >
 > **Escopo:** parcelas em atraso (`PARCELA`), somente leitura. Propostas
 > pendentes ficam fora desta etapa.
@@ -205,15 +206,34 @@ sem janela.
 - Captura e trace locais em `data/discovery/allianz/20261210T123300Z/`
   (contêm PII/sessão; **não commitar**; expurgar após a implementação).
 
+## Implementação (2026-12-10)
+
+- `src/corretor/plugins/allianz/manifest.yaml`: `status: discovery`,
+  `requires_session: true`.
+- `plugin.py`: `create_adapter()` devolve o `AllianzAdapter`.
+- `adapter.py`: abre a tela legada com o `state.json`, lê a visão de totais,
+  busca o CSV de cada par `Ramo`/`Ramo BR` e valida quantidade e soma contra
+  os totais. Falha de qualquer ramo levanta `AdapterError` (não há coleta
+  parcial de um único tipo).
+- `csv_export.py`: parser puro do CSV, com `="..."`, datas `dd/mm/yyyy`,
+  valores pt-BR e validação de cabeçalho/colunas.
+- Settings: `ALLIANZ_STATE_PATH`, `ALLIANZ_LEGACY_URL`, `ALLIANZ_EXPORT_URL`,
+  `ALLIANZ_HEADLESS`, `ALLIANZ_TIMEOUT_MS`, `ALLIANZ_MAX_PAGES`.
+- Testes: fixture CSV anonimizada, parser, totais por cabeçalho, URL de
+  export, sessão expirada, CSV inválido e configuração. Suite verde e
+  `ruff` limpo.
+- A sessão continua manual; não há auto-login da Allianz nesta etapa.
+- **Validação real pendente:** a captura de 10/12 expirou antes da coleta;
+  é preciso gerar um `state.json` novo.
+
 ## Próximos passos
 
-1. Implementar o plugin `allianz` com `status: discovery`, sem alterar o
-   núcleo.
-2. Configurar o caminho da sessão e os códigos do corretor por ambiente
-   (`ALLIANZ_STATE_PATH`, `ALLIANZ_SUSEP`, `ALLIANZ_CORRETOR`), sem commitar
-   valores reais.
-3. Parser CSV puro + fixture anonimizada; testes de cabeçalho, valores
-   `="..."`, datas, valores pt-BR, linhas vazias e layout quebrado.
-4. Coleta real com sessão nova; conferir `SUCCESS`, 3 itens e idempotência.
-5. Sombra de 3 dias úteis, comparando com os totais da tela, antes de
-   promover o manifest para `ready`.
+1. ~~Implementar o plugin `allianz` com `status: discovery`.~~ Concluído.
+2. ~~Configurar sessão e URLs por ambiente.~~ Concluído.
+3. ~~Parser CSV + fixture + testes.~~ Concluído.
+4. Pendente: coleta real com sessão nova; conferir `SUCCESS`, 3 itens e
+   idempotência.
+5. Pendente: sombra de 3 dias úteis, comparando com os totais da tela, antes
+   de promover o manifest para `ready`.
+6. Pendente: expurgar a captura `data/discovery/allianz/20261210T123300Z/`
+   após a validação (contém PII/sessão).

@@ -223,8 +223,10 @@ de layout sem aumentar o risco operacional.
 
 - **Allianz** (primeira da etapa): descoberta documentada em
   `docs/adapters/allianz.md` em 2026-12-10 (login manual, Network/DevTools,
-  tela de Parcelas Inadimplentes e CSV do `GerarArquivoServlet`). MFA/captcha
-  e termos de uso ainda a validar; adapter pendente.
+  tela de Parcelas Inadimplentes e CSV do `GerarArquivoServlet`). Plugin
+  implementado como `discovery`, com parser CSV, iteração por `Ramo/Ramo BR` e
+  testes; validação real pendente de sessão. MFA/captcha e termos de uso ainda
+  a validar.
 - Estratégia de coleta, nesta ordem: **API oficial > endpoint interno (XHR/JSON)
   > DOM com Playwright**.
 - **Receita declarativa** (`mode: recipe`): loader, `recipe.yaml` versionado por

@@ -13,7 +13,7 @@ parcela esquecida pode deixar o cliente sem cobertura e gerar perda de comissão
 novidades, listar no painel e registrar evidências. Alertas externos e
 integração com ERP/CRM ficam para fases posteriores.
 
-**Estado em 2026-12-07:** etapa 0 concluída; etapa 1 em andamento. Painel
+**Estado em 2026-12-10:** etapa 0 concluída; etapa 1 em andamento. Painel
 FastAPI + Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O
 plugin Bradesco tem **adapter da API oficial** de Propostas Pendentes
 (OAuth2/JWT), mas o onboarding comercial está em **standby**; a operação usa o
@@ -25,15 +25,18 @@ ficam desativadas por padrão (`BRADESCO_COLLECT_PARCELAS=true`,
 tecnicamente em 2026-12-06 (`SUCCESS`, 4 itens, idempotente); o dia 1 da
 sombra, em 2026-12-07, coletou pelo `/plugins` com `SUCCESS`, 4 itens,
 0 novos/0 resolvidos. O modal de
-expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. A página
+expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. O plugin
+**Allianz** foi implementado em 2026-12-10 como `discovery`: a fonte é o CSV
+de **Parcelas Inadimplentes** (`GerarArquivoServlet`), com iteração por
+`Ramo`/`Ramo BR`; testes verdes e validação real pendente de sessão. A página
 `/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
 manifest, roda em dias úteis, distingue `PARTIAL` por fonte, expira evidências
 após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias) e restringe `/sessions` ao
-loopback. **Próximo marco:** confirmar os cards por ramo do dia 1, concluir
-08–09/12 da sombra, promover o Bradesco para `ready` e só então iniciar a
-Allianz (Etapa 1 do `docs/PLANO.md`).
+loopback. **Próximo marco:** validar o plugin Allianz com sessão real e
+concluir os dias úteis restantes da sombra do Bradesco; depois promover o
+Bradesco para `ready` (Etapa 1 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 
@@ -170,6 +173,11 @@ src/corretor/
       api_adapter.py      # API oficial OAuth2/JWT
       api_mapping.py
       proposals.py
+    allianz/
+      manifest.yaml
+      plugin.py
+      adapter.py          # tela legada + CSV do GerarArquivoServlet
+      csv_export.py       # parser do CSV de Parcelas Inadimplentes
     _template/            # modelo para nova seguradora; ignorado pelo loader
   main.py                 # app = create_app()
 tests/
@@ -181,6 +189,8 @@ docs/
   PLANO.md
   adapters/bradesco.md
   adapters/bradesco-api.md
+  adapters/bradesco-consulta-expressa.md
+  adapters/allianz.md
 ```
 
 ### Regra de dependência (não violar)
@@ -499,7 +509,9 @@ Configuração por ambiente (`.env`): `ENVIRONMENT`, `DATABASE_URL`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,
 `BRADESCO_PRESTACOES_MAX_PAGES`, `BRADESCO_HEADLESS`,
-`BRADESCO_TIMEOUT_MS`.
+`BRADESCO_TIMEOUT_MS`, `ALLIANZ_STATE_PATH`, `ALLIANZ_LEGACY_URL`,
+`ALLIANZ_EXPORT_URL`, `ALLIANZ_HEADLESS`, `ALLIANZ_TIMEOUT_MS`,
+`ALLIANZ_MAX_PAGES`.
 
 API Bradesco: `BRADESCO_MODE` (`auto|api|html`), `BRADESCO_API_BASE_URL`,
 `BRADESCO_API_TOKEN_URL`, `BRADESCO_API_CLIENT_ID`,

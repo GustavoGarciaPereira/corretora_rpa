@@ -341,10 +341,10 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 | **ALL-01** | Gate comercial e jurídico | P1 | P | Parcial (acesso confirmado) | Contato com a Allianz | Acesso de teste confirmado; termos de uso, responsável interno e política de credenciais ainda a validar |
 | **ALL-02** | Descoberta assistida | P1 | M | Concluído (parcelas) | ALL-01 | Login manual; captura de URL final, frames, rede, screenshot, HTML e trace; documentação em `docs/adapters/allianz.md` sem credenciais |
 | **ALL-03** | Decisão de estratégia | P1 | P | Concluído (CSV interno) | ALL-02 | Sem API oficial identificada; CSV do `GerarArquivoServlet` como fonte principal e HTML como fallback, registrado em `docs/adapters/allianz.md` |
-| **ALL-04** | Mapeamento e validação | P1 | M | Em andamento | ALL-03 | Campos para `RawInstallment`, tipo (`PARCELA`/`PROPOSTA`), apólice, parcela, vencimento, valor, produtor e boleto; regras de validação |
-| **ALL-05** | Implementação do adapter/receita | P1 | G | Não iniciado | ALL-04, INT-006 | Plugin ou receita com seletores semânticos e fallback; snapshot completo; erros explícitos |
-| **ALL-06** | Fixtures e testes de contrato | P1 | M | Não iniciado | ALL-05 | HTML/JSON anonimizados; contagem de linhas; caminho feliz, sessão expirada, layout quebrado e dados inválidos |
-| **ALL-07** | Testes de mutação de HTML | P1 | M | Não iniciado | ALL-05, INT-007 | Classes, ordem de colunas, wrappers e labels; falha explícita, nunca vazio |
+| **ALL-04** | Mapeamento e validação | P1 | M | Concluído | ALL-03 | Campos para `RawInstallment`, tipo (`PARCELA`/`PROPOSTA`), apólice, parcela, vencimento, valor, produtor e boleto; regras de validação; mapa em `docs/adapters/allianz.md` (boleto não existe no CSV) |
+| **ALL-05** | Implementação do adapter/receita | P1 | G | Implementado (validação real pendente) | ALL-04, INT-006 | Plugin CSV com iteração `Ramo/Ramo BR`, snapshot completo e erros explícitos; validação real depende de sessão |
+| **ALL-06** | Fixtures e testes de contrato | P1 | M | Concluído | ALL-05 | Fixture CSV anonimizada; caminho feliz, sessão expirada, CSV inválido, colunas ausentes/extras e configuração |
+| **ALL-07** | Testes de mutação de HTML | P1 | M | Parcial (CSV, sem DOM) | ALL-05, INT-007 | Reordenação/colunas extras do CSV cobertas; fallback DOM não implementado |
 | **ALL-08** | Sessão e credenciais | P1 | M | Em andamento (sessão manual) | INT-005 | Login manual/automático conforme o portal; MFA/captcha sem bypass; renovação e status |
 | **ALL-09** | Modo sombra de 3 dias úteis | P1 | G | Não iniciado | ALL-06/ALL-07 | 100% de correspondência com a conferência manual; divergências documentadas |
 | **ALL-10** | Promoção para `ready` | P1 | P | Não iniciado | ALL-09 | Manifest `ready`; scheduler, seed e `/health` consideram o plugin |

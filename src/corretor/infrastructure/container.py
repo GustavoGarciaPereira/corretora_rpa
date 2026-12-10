@@ -40,7 +40,7 @@ class Container:
         plugin_dirs = [builtin_plugins, *settings.plugin_path_list]
         self.plugins = PluginRegistry(
             plugin_dirs,
-            context=PluginContext(settings=settings.bradesco_context),
+            context=PluginContext(settings=settings.plugin_context),
         )
         self.renewal = SessionRenewalManager(settings)
         self._scheduler: BackgroundScheduler | None = None

@@ -10,10 +10,10 @@ def builtin_root() -> Path:
     return Path(corretor.plugins.__file__).resolve().parent
 
 
-def test_descobre_demo_e_bradesco_e_ignora_template() -> None:
+def test_descobre_demo_bradesco_e_allianz_e_ignora_template() -> None:
     registry = PluginRegistry([builtin_root()])
     slugs = {manifest.slug for manifest in registry.manifests()}
-    assert {"demo", "bradesco"} <= slugs
+    assert {"demo", "bradesco", "allianz"} <= slugs
     assert "template" not in slugs
     assert registry.errors == []
 
