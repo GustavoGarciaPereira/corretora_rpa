@@ -5,6 +5,8 @@
 - Nenhuma alteração é commitada sem **aprovação explícita** do contratante.
 - Antes de pedir aprovação, o agente roda `pytest`, `ruff check` e
   `ruff format --check` e apresenta um resumo do diff e os comandos executados.
+- Mudanças de UI/HTMX também passam pelo E2E da skill `corretor-e2e`, sempre
+  com banco temporário; nunca no banco real.
 - O contratante revisa o diff, roda os testes e responde **“ok”**.
 - Só depois do “ok” o commit é feito; se o contratante preferir, ele mesmo
   commita.
@@ -38,7 +40,9 @@ expiração de senha e a paginação em “PRÓXIMA PÁGINA” foram tratados. O
 **Allianz** foi implementado em 2026-12-10 como `discovery`: a fonte é o CSV
 de **Parcelas Inadimplentes** (`GerarArquivoServlet`), com iteração por
 `Ramo`/`Ramo BR`; a validação real deu `SUCCESS` com 3 itens e a repetição foi
-idempotente (0 novas/0 resolvidas). A página
+idempotente (0 novas/0 resolvidas). O alvo HTMX `#dashboard-content` foi
+corrigido para `innerHTML` e o fluxo E2E (filtros, detalhe, status, exportação,
+plugins e health) foi validado em banco temporário. A página
 `/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
@@ -64,6 +68,7 @@ para `ready` (Etapas 1 e 3 do `docs/PLANO.md`).
 | `docs/PLANO.md` | Passo a passo de execução, entregas, estimativas e critérios de aceite por etapa |
 | `docs/BACKLOG-INTEGRACOES.md` | Backlog de integração das plataformas de seguradoras, com habilitadores, ondas e checklist de onboarding |
 | `AGENTS.md` | Guia de engenharia: arquitetura, convenções, segurança e comandos |
+| `.opencode/skills/corretor-e2e/SKILL.md` | Procedimento de E2E/Playwright: painel, banco temporário, login manual, HTMX e limpeza |
 | `ideia_fluxo.txt` | Contexto original da dor (histórico) |
 | `links.txt` | Portais e acessos — **sensível, não copiar para código/docs** |
 | `senha` | **NUNCA abrir, ler, copiar ou imprimir** |
@@ -434,6 +439,10 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   `runs_table`.
 - Filtros (seguradora, status, busca) ficam **fora** do bloco trocado pelo
   HTMX, para não perder foco durante a digitação.
+- Ações HTMX que apontam para `#dashboard-content` usam
+  `hx-swap="innerHTML"`; o partial não inclui o wrapper. `outerHTML` remove o
+  alvo e quebra o próximo filtro/ação. Regressão em
+  `tests/interfaces/test_dashboard_templates.py`.
 - `GET /dashboard` devolve partial; `GET /` devolve a página completa.
 - `POST /collect` dispara coleta e devolve o partial atualizado com mensagem.
   Se a sessão do Bradesco expirou, a renovação inicia em segundo plano e o
@@ -590,6 +599,10 @@ autenticação.
   - filtros e exportação CSV;
   - loader de plugins descobre `demo`, ignora `_template` e isola plugin quebrado.
 - Testes de mutação de HTML entram junto com o primeiro adapter real.
+- Mudanças de UI/HTMX: rodar o E2E da skill `corretor-e2e`; para escrita,
+  copiar o SQLite para `/tmp` e usar `EVIDENCE_DIR` temporário.
+- Playwright usa o Chrome do sistema (`channel="chrome"`); o Chromium bundled
+  pode não estar instalado.
 - Nenhum teste pode depender de `links.txt` ou da seguradora real.
 
 ## 12. Definição de pronto
@@ -599,6 +612,8 @@ Uma entrega só termina quando:
 - `uv run pytest -q` passa;
 - `uv run ruff check .` e `uv run ruff format --check .` passam;
 - caminho de erro está testado (não só o caminho feliz);
+- mudança de UI/HTMX validada com E2E Playwright (skill `corretor-e2e`) quando
+  aplicável;
 - nenhum segredo/PII no diff;
 - `docs/PRD.md`, README e AGENTS.md atualizados se escopo/arquitetura mudarem.
 
@@ -633,6 +648,9 @@ Uma entrega só termina quando:
 - Não adicionar pagamento/emissão de boleto.
 - Não introduzir React/Vue/build step no MVP.
 - Não rodar `git add .` a partir da home.
+- Não rodar E2E de escrita no banco real; use uma cópia temporária do SQLite.
+- Não usar `hx-swap="outerHTML"` em ações que apontam para
+  `#dashboard-content`; o partial não repõe o wrapper.
 - Não commitar `data/`, `.env`, banco, evidências ou imagens com dados pessoais.
 - Não colocar regra de negócio em plugin, rota ou template.
 - Não fazer plugin importar `infrastructure`/`interfaces`.
