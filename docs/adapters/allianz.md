@@ -155,6 +155,18 @@ sem janela.
 - O `state.json` do Playwright é suficiente para reutilizar a sessão.
 - A sessão expira; a renovação é manual nesta etapa. Auto-login/MFA para a
   Allianz ainda não foi implementado.
+- Para gerar a sessão, use a descoberta assistida e copie o estado:
+
+```bash
+uv run python tools/discover_portal.py \
+  --slug allianz \
+  --url "https://www.allianznet.com.br/ngx-azb-epac/public/home" \
+  --channel chrome
+cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
+```
+
+  Faça o login, entre em **Parcelas Inadimplentes** e pressione ENTER na
+  captura; o `state.json` gerado contém o `JSESSIONID` do app legado.
 - O arquivo de sessão contém `JSESSIONID` e **nunca** deve ser commitado,
   copiado para docs ou logado.
 - A coleta automática deve levantar `AdapterSessionExpired` quando a resposta
