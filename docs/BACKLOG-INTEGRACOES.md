@@ -338,27 +338,45 @@ Uma plataforma só entra no backlog como **integrada** quando cumprir todos os c
 
 | ID | Entrega | P | E | Status | Depende | Critério de aceite resumido |
 |---|---|---|---|---|---|---|
-| **ALL-01** | Gate comercial e jurídico | P1 | P | Não iniciado | Contato com a Allianz | Acesso de teste, termos de uso validados, responsável interno e política de credenciais definidos |
-| **ALL-02** | Descoberta assistida | P1 | M | Não iniciado | ALL-01 | Login manual; captura de URL final, frames, rede, screenshot, HTML e trace; documentação em `docs/adapters/allianz.md` sem credenciais |
-| **ALL-03** | Decisão de estratégia | P1 | P | Não iniciado | ALL-02 | API oficial > XHR/JSON > DOM; decisão e justificativa registradas |
-| **ALL-04** | Mapeamento e validação | P1 | M | Não iniciado | ALL-03 | Campos para `RawInstallment`, tipo (`PARCELA`/`PROPOSTA`), apólice, parcela, vencimento, valor, produtor e boleto; regras de validação |
+| **ALL-01** | Gate comercial e jurídico | P1 | P | Parcial (acesso confirmado) | Contato com a Allianz | Acesso de teste confirmado; termos de uso, responsável interno e política de credenciais ainda a validar |
+| **ALL-02** | Descoberta assistida | P1 | M | Concluído (parcelas) | ALL-01 | Login manual; captura de URL final, frames, rede, screenshot, HTML e trace; documentação em `docs/adapters/allianz.md` sem credenciais |
+| **ALL-03** | Decisão de estratégia | P1 | P | Concluído (CSV interno) | ALL-02 | Sem API oficial identificada; CSV do `GerarArquivoServlet` como fonte principal e HTML como fallback, registrado em `docs/adapters/allianz.md` |
+| **ALL-04** | Mapeamento e validação | P1 | M | Em andamento | ALL-03 | Campos para `RawInstallment`, tipo (`PARCELA`/`PROPOSTA`), apólice, parcela, vencimento, valor, produtor e boleto; regras de validação |
 | **ALL-05** | Implementação do adapter/receita | P1 | G | Não iniciado | ALL-04, INT-006 | Plugin ou receita com seletores semânticos e fallback; snapshot completo; erros explícitos |
 | **ALL-06** | Fixtures e testes de contrato | P1 | M | Não iniciado | ALL-05 | HTML/JSON anonimizados; contagem de linhas; caminho feliz, sessão expirada, layout quebrado e dados inválidos |
 | **ALL-07** | Testes de mutação de HTML | P1 | M | Não iniciado | ALL-05, INT-007 | Classes, ordem de colunas, wrappers e labels; falha explícita, nunca vazio |
-| **ALL-08** | Sessão e credenciais | P1 | M | Não iniciado | INT-005 | Login manual/automático conforme o portal; MFA/captcha sem bypass; renovação e status |
+| **ALL-08** | Sessão e credenciais | P1 | M | Em andamento (sessão manual) | INT-005 | Login manual/automático conforme o portal; MFA/captcha sem bypass; renovação e status |
 | **ALL-09** | Modo sombra de 3 dias úteis | P1 | G | Não iniciado | ALL-06/ALL-07 | 100% de correspondência com a conferência manual; divergências documentadas |
 | **ALL-10** | Promoção para `ready` | P1 | P | Não iniciado | ALL-09 | Manifest `ready`; scheduler, seed e `/health` consideram o plugin |
 | **ALL-11** | Produção assistida | P1 | M | Não iniciado | ALL-10, INT-003/INT-004/INT-008 | Coleta diária, evidência com retenção, alerta, runbook e acompanhamento |
 
+> **Descoberta em 2026-12-10:** a tela **Parcelas Inadimplentes** foi mapeada
+> em `docs/adapters/allianz.md`. A fonte principal é o CSV do
+> `GerarArquivoServlet`, com 20 colunas e uma linha por parcela; a visão de
+> totais entrega os pares `Ramo`/`Ramo BR` para iterar. No portfólio validado,
+> havia 1 ramo (`1211 - Automóvel`) com 3 apólices/3 parcelas, e a soma do CSV
+> conferiu com a tela. Sessão por `JSESSIONID` e `state.json`; sem captcha
+> detectado; renovação ainda manual. Propostas ficam fora do escopo.
+
 ### Perguntas a responder na descoberta da Allianz
 
 - Existe API oficial ou endpoint interno documentado?
+  **Não foi identificada API oficial; o CSV interno do `GerarArquivoServlet`
+  foi escolhido como fonte principal.**
 - O login exige MFA, certificado digital ou captcha?
+  **Não apareceu captcha na sessão de 10/12; MFA/certificado ainda não foi
+  validado.**
 - Há mais de um tipo de pendência (propostas, parcelas, sinistros)?
+  **Sim; esta etapa cobre apenas `PARCELA` (Parcelas Inadimplentes).**
 - O portal segmenta por ramo (Auto, Vida, Empresarial)?
+  **Sim; a visão de totais lista os ramos com dados e o adapter deve iterar
+  `Ramo`/`Ramo BR`; em 10/12 só havia `1211 - Automóvel`.**
 - A sessão expira em quanto tempo?
+  **A sessão é curta e exige renovação manual nesta etapa.**
 - Há rate limit ou bloqueio por IP/datacenter?
+  **Não testado.**
 - Os termos de uso permitem automação somente leitura?
+  **Ainda a validar (ALL-01).**
 
 ---
 
