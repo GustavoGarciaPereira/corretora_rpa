@@ -45,25 +45,25 @@
     {% if item.slug == 'bradesco' %}
     {% set slug = 'bradesco' %}
     {% include "partials/renewal_status.html" %}
+    {% if bradesco_state_exists and renewal.status != 'running' %}
+    <form method="post" action="/sessions/bradesco/expire"
+          onsubmit="return confirm('Remover a conexão salva do Bradesco?');">
+      <button class="btn danger" type="submit">
+        Forçar expiração da conexão
+      </button>
+    </form>
+    <span class="muted small">
+      Remove o <code>state.json</code> local para testar a renovação.
+    </span>
+    {% endif %}
     <details class="advanced">
-      <summary class="small muted">Avançado</summary>
+      <summary class="small muted">Avançado (estado da conexão e comando manual)</summary>
       <div class="session-box">
         <div>
           Conexão salva:
           <strong>{{ 'encontrada' if bradesco_state_exists else 'não encontrada' }}</strong>
         </div>
         <code>{{ bradesco_state_path }}</code>
-        {% if renewal.status != 'running' %}
-        <form method="post" action="/sessions/bradesco/expire"
-              onsubmit="return confirm('Remover a conexão salva do Bradesco?');">
-          <button class="btn danger" type="submit">
-            Forçar expiração da conexão
-          </button>
-        </form>
-        <span class="muted small">
-          Remove o <code>state.json</code> local para testar a renovação.
-        </span>
-        {% endif %}
       </div>
       <details>
         <summary class="small muted">Comando manual (fallback)</summary>

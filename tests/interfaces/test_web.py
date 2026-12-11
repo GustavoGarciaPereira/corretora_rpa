@@ -611,3 +611,50 @@ def test_favicon_e_log_de_duracao(settings, caplog) -> None:
 
     messages = [record.getMessage() for record in caplog.records]
     assert any("GET / -> 200 em " in message for message in messages)
+
+
+def test_status_inexistente_retorna_404(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        status = client.post(
+            "/pendencies/999999/status",
+            data={"workflow_status": WorkflowStatus.DETECTADA.value},
+        )
+        assert status.status_code == 404
+
+        detail = client.post(
+            "/pendencies/999999",
+            data={"workflow_status": WorkflowStatus.DETECTADA.value},
+        )
+        assert detail.status_code == 404
+
+
+def test_filtro_precisa_de_acao_inclui_abertas_e_vencidas(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        app.state.container.seed_demo()
+        with app.state.container.session() as store:
+            views = store.list_pendencies(
+                PendencyFilters(status="ABERTAS"),
+                app.state.container.clock.today(),
+            )
+            target = views[0]
+
+        response = client.post(
+            f"/pendencies/{target.id}",
+            data={"workflow_status": WorkflowStatus.VENCIDA.value},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+
+        acao = client.get("/?status=ACAO")
+        assert acao.status_code == 200
+        assert f'id="pendency-{target.id}"' in acao.text
+
+        abertas = client.get("/?status=ABERTAS")
+        assert f'id="pendency-{target.id}"' not in abertas.text
+
+        vencidas = client.get("/?status=VENCIDAS")
+        assert f'id="pendency-{target.id}"' not in vencidas.text

@@ -97,6 +97,14 @@ define **como** implementar com segurança.
 - Não contornar autenticação. Se o portal exigir MFA/captcha, a execução vira
   `AGUARDANDO_INTERVENCAO` e um humano conclui o login.
 - A coleta é **read-only**. Nenhum adapter pode clicar em pagar/emitir.
+- O painel é **local-only por padrão** (`PANEL_LOCAL_ONLY=true`): fora do
+  loopback, todas as rotas recebem 403, exceto `/health`/`/healthz`. Não
+  desligue isso sem autenticação; para acesso remoto use VPN/SSH com
+  autenticação ou implemente a Etapa 2. Túnel público (ngrok etc.) sem auth é
+  proibido.
+- Respostas dinâmicas enviam `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, CSP e `Cache-Control: no-store` para
+  HTML/CSV.
 
 ## 4. Stack
 
@@ -443,6 +451,12 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   `hx-swap="innerHTML"`; o partial não inclui o wrapper. `outerHTML` remove o
   alvo e quebra o próximo filtro/ação. Regressão em
   `tests/interfaces/test_dashboard_templates.py`.
+- Semântica dos filtros: **“Atrasadas (abertas)”** = abertas + vencidas por
+  data; **“Vencida”** = status de workflow; **“Precisa de ação”** = abertas +
+  `VENCIDA`. Não confundir os dois últimos.
+- `/sessions`: **“Forçar expiração da conexão”** fica visível (com
+  confirmação) quando há `state.json`; o estado/path e o comando manual ficam
+  em “Avançado”.
 - `GET /dashboard` devolve partial; `GET /` devolve a página completa.
 - `POST /collect` dispara coleta e devolve o partial atualizado com mensagem.
   Se a sessão do Bradesco expirou, a renovação inicia em segundo plano e o
@@ -520,7 +534,7 @@ promovido a `ready`. A coleta automática considera apenas plugins `ready`;
 falha em uma fonte gera `PARTIAL` e não regulariza o tipo que não foi
 verificado; a ausência só regulariza dentro da janela de 90 dias.
 
-Configuração por ambiente (`.env`): `ENVIRONMENT`, `DATABASE_URL`,
+Configuração por ambiente (`.env`): `ENVIRONMENT`, `PANEL_LOCAL_ONLY`, `DATABASE_URL`,
 `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,

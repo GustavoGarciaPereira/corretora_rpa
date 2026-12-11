@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from corretor.application.dto import (
+    ACTION_FILTER,
     OPEN_FILTER,
     OVERDUE_FILTER,
     InsurerHealth,
@@ -472,6 +473,10 @@ class SqlAlchemyStore:
             stmt = stmt.where(
                 PendencyModel.workflow_status.in_(OPEN_VALUES),
                 InstallmentModel.due_date < today,
+            )
+        elif filters.status == ACTION_FILTER:
+            stmt = stmt.where(
+                PendencyModel.workflow_status.in_((*OPEN_VALUES, WorkflowStatus.VENCIDA.value))
             )
         elif filters.status:
             try:

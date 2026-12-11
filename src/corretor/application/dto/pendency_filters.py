@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 OPEN_FILTER = "ABERTAS"
 OVERDUE_FILTER = "VENCIDAS"
+ACTION_FILTER = "ACAO"
 
 
 @dataclass(frozen=True, slots=True)
