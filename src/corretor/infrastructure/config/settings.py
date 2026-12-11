@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     stale_after_hours: int = 26
     seed_demo: bool = False
     plugin_paths: str = ""
+    background_collection_enabled: bool = True
 
     bradesco_state_path: Path = BASE_DIR / "data" / "sessions" / "bradesco.json"
     bradesco_login_url: str = (

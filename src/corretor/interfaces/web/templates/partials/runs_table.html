@@ -1,3 +1,4 @@
+{% set show_errors = show_errors|default(true) %}
 <div class="table-wrap">
   <table class="data compact">
     <thead>
@@ -8,7 +9,7 @@
         <th>Itens</th>
         <th>Novas</th>
         <th>Resolvidas</th>
-        <th>Erro</th>
+        {% if show_errors %}<th>Erro</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -20,6 +21,7 @@
         <td>{{ run.items_found }}</td>
         <td>{{ run.new_count }}</td>
         <td>{{ run.resolved_count }}</td>
+        {% if show_errors %}
         <td class="muted small error-cell">
           {% if run.error %}
           <details>
@@ -33,9 +35,10 @@
           </details>
           {% else %}—{% endif %}
         </td>
+        {% endif %}
       </tr>
       {% else %}
-      <tr><td colspan="7" class="empty">Nenhuma coleta registrada.</td></tr>
+      <tr><td colspan="{{ 7 if show_errors else 6 }}" class="empty">Nenhuma coleta registrada.</td></tr>
       {% endfor %}
     </tbody>
   </table>

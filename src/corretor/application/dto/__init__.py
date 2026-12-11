@@ -1,3 +1,4 @@
+from .collection_job import CollectionJob
 from .collection_outcome import CollectionOutcome
 from .insurer_health import InsurerHealth
 from .pendency_detail import PendencyDetail
@@ -11,6 +12,7 @@ __all__ = [
     "ACTION_FILTER",
     "OPEN_FILTER",
     "OVERDUE_FILTER",
+    "CollectionJob",
     "CollectionOutcome",
     "InsurerHealth",
     "PendencyDetail",

@@ -241,6 +241,21 @@ class SqlAlchemyStore:
             model.last_success_at = last_success_at
         self.session.commit()
 
+    def fail_running_runs(self, finished_at: datetime, error: str) -> int:
+        """Fecha execuções que ficaram RUNNING após um reinício do processo."""
+        models = self.session.scalars(
+            select(CollectionRunModel).where(CollectionRunModel.status == RunStatus.RUNNING.value)
+        ).all()
+        for model in models:
+            model.status = RunStatus.FAILED.value
+            model.finished_at = finished_at
+            model.error = error
+            insurer = self.session.get(InsurerModel, model.insurer_id)
+            if insurer is not None:
+                insurer.last_run_at = model.started_at
+        self.session.commit()
+        return len(models)
+
     def load_snapshot(self, insurer_id: int) -> Snapshot:
         policies = self.session.scalars(
             select(PolicyModel).where(PolicyModel.insurer_id == insurer_id)

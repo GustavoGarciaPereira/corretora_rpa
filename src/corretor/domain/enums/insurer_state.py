@@ -17,12 +17,12 @@ class InsurerState(StrEnum):
     def label(self) -> str:
         return {
             InsurerState.OK: "Em dia",
-            InsurerState.RUNNING: "Em execução",
-            InsurerState.FAILED: "Falha na coleta",
-            InsurerState.PARTIAL: "Coleta parcial",
-            InsurerState.NEEDS_ATTENTION: "Aguardando intervenção",
+            InsurerState.RUNNING: "Atualizando",
+            InsurerState.FAILED: "Não atualizada",
+            InsurerState.PARTIAL: "Atualização parcial",
+            InsurerState.NEEDS_ATTENTION: "Reconexão pendente",
             InsurerState.STALE: "Dados desatualizados",
-            InsurerState.NEVER_COLLECTED: "Sem coleta",
+            InsurerState.NEVER_COLLECTED: "Sem atualização",
             InsurerState.DISABLED: "Desativada",
         }[self]
 

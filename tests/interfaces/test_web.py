@@ -164,9 +164,9 @@ def test_modal_de_sessao_expirada(settings, monkeypatch) -> None:
         )
         response = client.post("/collect")
         assert response.status_code == 200
-        assert "Sessão expirada" in response.text
-        assert "Bradesco Seguros" in response.text
-        assert "Renovar conexão" in response.text
+        assert "A conexão com Bradesco Seguros precisa ser renovada." in response.text
+        assert "modal-overlay" not in response.text
+        assert "sessão do Bradesco expirada" not in response.text
 
 
 def test_painel_exibe_erro_completo_e_persistente(settings, monkeypatch) -> None:
@@ -190,16 +190,16 @@ def test_painel_exibe_erro_completo_e_persistente(settings, monkeypatch) -> None
 
         collected = client.post("/collect")
         assert collected.status_code == 200
-        assert "Precisa de atenção" in collected.text
-        assert long_error in collected.text
-        assert "pill failed" in collected.text
-        assert "Detalhes abaixo" in collected.text
+        assert "Atualizações pendentes" in collected.text
+        assert "Não atualizada" in collected.text
+        assert long_error not in collected.text
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Precisa de atenção" in home.text
-        assert long_error in home.text
-        assert "pill failed" in home.text
+        assert "Atualizações pendentes" in home.text
+        assert "Não atualizada" in home.text
+        assert long_error not in home.text
+        assert 'href="/runs"' in home.text
 
         runs = client.get("/runs")
         assert runs.status_code == 200
@@ -230,10 +230,10 @@ def test_card_e_painel_compartilham_o_mesmo_estado(settings, monkeypatch) -> Non
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Seguradoras com atenção · de 2" in home.text
+        assert "Seguradoras com pendência · de 2" in home.text
         assert home.text.count('class="error-item"') == 2
-        assert "1 falha(s)" in home.text
-        assert "1 sem coleta" in home.text
+        assert "1 com pendência" in home.text
+        assert "1 sem atualização" in home.text
         assert "Seguradora Sem Coleta" in home.text
         assert "Coletar agora" in home.text
 
@@ -352,7 +352,7 @@ def test_coleta_manual_de_plugin_nao_bloqueia_por_renovacao(settings, monkeypatc
         assert response.status_code == 303
         assert calls == {"auto_renew": True, "wait_for_renewal": False}
         page = client.get(response.headers["location"])
-        assert "Renovando conexão em segundo plano" in page.text
+        assert "Reconectando em segundo plano" in page.text
         assert 'hx-get="/renewal/bradesco/status?mode=plugins"' in page.text
 
 
@@ -506,7 +506,7 @@ def test_collect_nao_bloqueia_e_mostra_renovacao(settings, monkeypatch) -> None:
 
         assert response.status_code == 200
         assert calls == {"auto_renew": True, "wait_for_renewal": False}
-        assert "Renovando conexão" in response.text
+        assert "Reconectando" in response.text
         assert 'hx-get="/renewal/bradesco/status"' in response.text
         assert "modal-overlay" not in response.text
 
@@ -525,7 +525,7 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         running = client.get("/renewal/bradesco/status")
         assert running.status_code == 200
-        assert "Renovando conexão" in running.text
+        assert "Reconectando" in running.text
         assert 'hx-trigger="every 2s"' in running.text
 
         monkeypatch.setattr(
@@ -535,7 +535,7 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         success = client.get("/renewal/bradesco/status")
         assert success.status_code == 200
-        assert "Conexão renovada" in success.text
+        assert "Conexão restabelecida" in success.text
         assert 'hx-post="/collect/bradesco?auto_renew=false"' in success.text
         assert 'hx-trigger="load"' in success.text
 
@@ -546,8 +546,8 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         failed = client.get("/renewal/bradesco/status")
         assert failed.status_code == 200
-        assert "Não foi possível renovar" in failed.text
-        assert "Renovar manualmente" in failed.text
+        assert "Não foi possível restabelecer" in failed.text
+        assert "Reconectar manualmente" in failed.text
 
         assert client.get("/renewal/outro/status").status_code == 404
 

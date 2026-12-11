@@ -13,11 +13,11 @@ class RunStatus(StrEnum):
     @property
     def label(self) -> str:
         return {
-            RunStatus.RUNNING: "Em execução",
+            RunStatus.RUNNING: "Atualizando",
             RunStatus.SUCCESS: "Sucesso",
-            RunStatus.FAILED: "Falha",
-            RunStatus.PARTIAL: "Parcial",
-            RunStatus.NEEDS_ATTENTION: "Aguardando intervenção",
+            RunStatus.FAILED: "Não atualizada",
+            RunStatus.PARTIAL: "Atualização parcial",
+            RunStatus.NEEDS_ATTENTION: "Reconexão pendente",
         }[self]
 
     @property

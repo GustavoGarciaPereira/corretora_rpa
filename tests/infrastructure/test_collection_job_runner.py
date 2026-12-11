@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import threading
+
+from corretor.application.dto import CollectionOutcome
+from corretor.domain.enums import CollectionJobStatus, RunStatus
+from corretor.infrastructure.jobs import CollectionJobRunner
+
+
+class FakeHost:
+    def __init__(
+        self,
+        insurers: list[tuple[str, str]],
+        outcomes: dict[str, RunStatus] | None = None,
+    ) -> None:
+        self.insurers = insurers
+        self.outcomes = outcomes or {}
+        self.calls: list[tuple] = []
+
+    def collectable_insurers(self, *, include_discovery: bool = False) -> list[tuple[str, str]]:
+        self.calls.append(("collectable", include_discovery))
+        return list(self.insurers)
+
+    def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        self.calls.append((slug, auto_renew, wait_for_renewal))
+        status = self.outcomes.get(slug, RunStatus.SUCCESS)
+        return CollectionOutcome(
+            insurer_slug=slug,
+            insurer_name=slug.title(),
+            status=status,
+            error="falha de teste" if status is not RunStatus.SUCCESS else "",
+        )
+
+
+def test_runner_coleta_tudo_e_termina_com_sucesso() -> None:
+    host = FakeHost([("alfa", "Alfa"), ("beta", "Beta")])
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_all(include_discovery=True)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert finished.total == 2
+        assert finished.completed == 2
+        assert [outcome.insurer_slug for outcome in finished.outcomes] == ["alfa", "beta"]
+        assert ("collectable", True) in host.calls
+        assert ("alfa", True, True) in host.calls
+        assert ("beta", True, True) in host.calls
+    finally:
+        runner.shutdown()
+
+
+def test_runner_marca_parcial_quando_uma_falha() -> None:
+    host = FakeHost(
+        [("alfa", "Alfa"), ("beta", "Beta")],
+        outcomes={"beta": RunStatus.FAILED},
+    )
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_all(include_discovery=True)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.PARTIAL
+        assert finished.has_failures is True
+    finally:
+        runner.shutdown()
+
+
+def test_runner_marca_reconexao_pendente() -> None:
+    host = FakeHost(
+        [("alfa", "Alfa")],
+        outcomes={"alfa": RunStatus.NEEDS_ATTENTION},
+    )
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_all(include_discovery=True)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.NEEDS_ATTENTION
+        assert finished.summary == "A atualização precisa de reconexão."
+    finally:
+        runner.shutdown()
+
+
+def test_runner_sem_seguradoras_falha_com_mensagem_amigavel() -> None:
+    host = FakeHost([])
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_all(include_discovery=True)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.FAILED
+        assert "nenhuma seguradora" in finished.error
+    finally:
+        runner.shutdown()
+
+
+def test_runner_nao_cria_job_duplicado_enquanto_roda() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingHost(FakeHost):
+        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+            started.set()
+            release.wait(timeout=5)
+            return super().collect(
+                slug,
+                auto_renew=auto_renew,
+                wait_for_renewal=wait_for_renewal,
+            )
+
+    host = BlockingHost([("alfa", "Alfa")])
+    runner = CollectionJobRunner(host)
+    try:
+        first = runner.submit_all(include_discovery=True)
+        assert started.wait(timeout=5)
+        second = runner.submit_all(include_discovery=True)
+
+        assert second.id == first.id
+
+        release.set()
+        finished = runner.wait(first.id, timeout=5)
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+    finally:
+        release.set()
+        runner.shutdown()
+
+
+def test_runner_submit_one_coleta_apenas_um() -> None:
+    host = FakeHost([("alfa", "Alfa"), ("beta", "Beta")])
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_one("beta", name="Beta")
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert [outcome.insurer_slug for outcome in finished.outcomes] == ["beta"]
+        assert ("beta", True, True) in host.calls
+        assert ("alfa", True, True) not in host.calls
+    finally:
+        runner.shutdown()
+
+
+def test_runner_respeita_auto_renew_false() -> None:
+    host = FakeHost([("alfa", "Alfa")])
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_one("alfa", name="Alfa", auto_renew=False)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert ("alfa", False, True) in host.calls
+    finally:
+        runner.shutdown()
+
+
+def test_runner_converte_excecao_em_resultado_falho() -> None:
+    class BrokenHost(FakeHost):
+        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+            raise RuntimeError("portal caiu")
+
+    host = BrokenHost([("alfa", "Alfa")])
+    runner = CollectionJobRunner(host)
+    try:
+        job = runner.submit_all(include_discovery=True)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.FAILED
+        assert finished.outcomes[0].status is RunStatus.FAILED
+        assert "portal caiu" in finished.outcomes[0].error
+    finally:
+        runner.shutdown()

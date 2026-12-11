@@ -65,25 +65,51 @@ def collect_now(
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
+    if container.settings.background_collection_enabled:
+        job = container.jobs.submit_all(include_discovery=True, auto_renew=auto_renew)
+        return render_dashboard(
+            templates,
+            request,
+            store,
+            container,
+            filters_from_query("", OPEN_FILTER, ""),
+            partial=True,
+            job=job,
+        )
+
     outcomes = container.collect_all(auto_renew=auto_renew, wait_for_renewal=False)
     successes = sum(1 for outcome in outcomes if outcome.ok)
     partials = [outcome for outcome in outcomes if outcome.partial]
-    failed_outcomes = [outcome for outcome in outcomes if not outcome.ok and not outcome.partial]
-    renewal_watch = _renewal_watch(outcomes)
-    attention = [
+    attention_outcomes = [
         outcome
         for outcome in outcomes
         if outcome.status is RunStatus.NEEDS_ATTENTION and not outcome.renewal_started
     ]
+    failed_outcomes = [
+        outcome
+        for outcome in outcomes
+        if outcome.status not in {RunStatus.SUCCESS, RunStatus.PARTIAL, RunStatus.NEEDS_ATTENTION}
+    ]
+    renewal_watch = _renewal_watch(outcomes)
     if renewal_watch:
         names = ", ".join(item["name"] for item in renewal_watch)
         if successes:
             message = (
                 f"Coleta concluída em {successes} seguradora(s). "
-                f"Renovando conexão com {names} em segundo plano…"
+                f"Reconectando com {names} em segundo plano…"
             )
         else:
-            message = f"Sessão expirada em {names}. Renovando conexão em segundo plano…"
+            message = f"Conexão expirada em {names}. Reconectando em segundo plano…"
+        kind = "warning"
+    elif attention_outcomes:
+        names = ", ".join(outcome.insurer_name for outcome in attention_outcomes)
+        if successes or partials:
+            message = (
+                f"Coleta concluída em {successes} seguradora(s). "
+                f"A conexão com {names} precisa ser renovada."
+            )
+        else:
+            message = f"A conexão com {names} precisa ser renovada."
         kind = "warning"
     elif not outcomes:
         message = (
@@ -116,7 +142,6 @@ def collect_now(
         partial=True,
         message=message,
         message_kind=kind,
-        attention=attention,
         renewal_watch=renewal_watch,
     )
 
@@ -131,6 +156,24 @@ def collect_one(
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
+    if container.settings.background_collection_enabled:
+        manifest = next(
+            (item for item in container.plugins.manifests() if item.slug == slug),
+            None,
+        )
+        if manifest is None:
+            raise HTTPException(status_code=404, detail=f"plugin não encontrado: {slug}")
+        job = container.jobs.submit_one(slug, name=manifest.name, auto_renew=auto_renew)
+        return render_dashboard(
+            templates,
+            request,
+            store,
+            container,
+            filters_from_query("", OPEN_FILTER, ""),
+            partial=True,
+            job=job,
+        )
+
     try:
         outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
     except NotFoundError as exc:
@@ -148,13 +191,8 @@ def collect_one(
         )
 
     renewal_watch = _renewal_watch([outcome])
-    attention = (
-        [outcome]
-        if outcome.status is RunStatus.NEEDS_ATTENTION and not outcome.renewal_started
-        else []
-    )
     if outcome.renewal_started:
-        message = f"Sessão expirada em {outcome.insurer_name}. Renovando conexão em segundo plano…"
+        message = f"Conexão expirada em {outcome.insurer_name}. Reconectando em segundo plano…"
         kind = "warning"
     elif outcome.partial:
         message = f"Coleta parcial: {outcome.insurer_name}. Detalhes abaixo."
@@ -163,7 +201,7 @@ def collect_one(
         message = f"Coleta concluída: {outcome.insurer_name}."
         kind = "success"
     elif outcome.status is RunStatus.NEEDS_ATTENTION:
-        message = f"Sessão expirada em {outcome.insurer_name}. Renove a conexão."
+        message = f"A conexão com {outcome.insurer_name} precisa ser renovada."
         kind = "warning"
     else:
         message = f"Falha ao coletar {outcome.insurer_name}. Detalhes abaixo."
@@ -177,7 +215,6 @@ def collect_one(
         partial=True,
         message=message,
         message_kind=kind,
-        attention=attention,
         renewal_watch=renewal_watch,
     )
 

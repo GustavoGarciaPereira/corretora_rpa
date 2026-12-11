@@ -19,6 +19,7 @@ def settings(tmp_path) -> Settings:
         bradesco_state_path=tmp_path / "bradesco-state.json",
         bradesco_auto_login_enabled=False,
         session_renewal_local_only=False,
+        background_collection_enabled=False,
         log_level="WARNING",
     )
 

@@ -911,3 +911,76 @@ tr.row-overdue:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.collection-status {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--info);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  padding: 12px 16px;
+}
+
+.collection-status.success {
+  border-left-color: var(--ok);
+}
+
+.collection-status.partial,
+.collection-status.attention {
+  border-left-color: var(--warn);
+}
+
+.collection-status.failed {
+  border-left-color: var(--danger);
+}
+
+.collection-status .status-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.collection-status .outcome-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.collection-status .progress {
+  background: var(--border);
+  border-radius: 999px;
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.collection-status .progress span {
+  background: var(--info);
+  display: block;
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.collection-status .spinner {
+  animation: collection-spin 0.8s linear infinite;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  border-top-color: var(--info);
+  height: 12px;
+  width: 12px;
+}
+
+@keyframes collection-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collection-status .spinner {
+    animation: none;
+  }
+}

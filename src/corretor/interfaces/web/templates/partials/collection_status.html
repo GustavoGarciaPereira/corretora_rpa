@@ -1,0 +1,60 @@
+{% if job %}
+{% set collection_mode = mode|default('dashboard') %}
+<div id="collection-status"
+     data-job-id="{{ job.id }}"
+     class="collection-status {{ job.status.css_class }}"
+     {% if job.running %}
+     hx-get="/collection/status/{{ job.id }}{{ '?mode=plugins' if collection_mode == 'plugins' else '' }}"
+     hx-trigger="every 2s"
+     hx-swap="outerHTML"
+     hx-disinherit="hx-include"
+     {% endif %}
+     aria-live="polite">
+  {% if job.running %}
+  <div class="status-line">
+    <span class="spinner" aria-hidden="true"></span>
+    <strong>Atualizando dados…</strong>
+    {% if job.total %}
+    <span class="muted">{{ job.completed }} de {{ job.total }}</span>
+    {% endif %}
+    {% if job.current_name %}
+    <span class="muted">· {{ job.current_name }}</span>
+    {% endif %}
+  </div>
+  {% if job.total %}
+  <div class="progress" role="progressbar"
+       aria-valuemin="0" aria-valuemax="{{ job.total }}"
+       aria-valuenow="{{ job.completed }}"
+       aria-label="Progresso da atualização">
+    <span style="width: {{ job.progress_percent }}%"></span>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="status-line">
+    <strong>{{ job.summary }}</strong>
+    {% if job.finished_at %}
+    <span class="muted">· {{ job.finished_at|datetimebr }}</span>
+    {% endif %}
+  </div>
+  {% if job.outcomes %}
+  <div class="outcome-list">
+    {% for outcome in job.outcomes %}
+    <span class="badge {{ outcome.status.css_class }}">
+      {{ outcome.insurer_name }} · {{ outcome.status.label }}
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if job.has_failures %}
+  <p class="muted small">
+    Os dados anteriores foram preservados.
+    <a href="/runs">Ver detalhes</a>.
+  </p>
+  {% elif job.status.value == 'FAILED' %}
+  <p class="muted small">
+    Tente novamente em instantes. Se persistir, veja os detalhes em Coletas.
+  </p>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}

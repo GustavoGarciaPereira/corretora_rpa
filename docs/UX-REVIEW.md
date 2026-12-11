@@ -15,8 +15,8 @@ A **Fase 1 do P0** já foi aplicada:
 
 - decisão **single-tenant**: uma corretora, várias seguradoras;
 - fila abre em **Abertas**; “Todas (inclui fechadas)” explícito; filtros refletidos na URL, com recarga completa correta e “Limpar filtros”;
-- estados unificados por seguradora (**Em dia, Falha, Parcial, Aguardando intervenção, Desatualizada, Sem coleta**) no card, nas pills e no painel;
-- painel **“Precisa de atenção”** com resumo amigável, “Detalhes técnicos” e ação por seguradora (**Tentar novamente**, **Coletar agora**, **Renovar conexão**);
+- estados unificados por seguradora (**Em dia, Não atualizada, Atualização parcial, Reconexão pendente, Dados desatualizados, Sem atualização**) no card, nas pills e no painel;
+- painel **“Atualizações pendentes”** com resumo amigável e ação por seguradora (**Tentar novamente**, **Coletar agora**, **Reconectar**); detalhes técnicos ficam em Coletas;
 - pills de seguradora clicáveis para filtrar o painel;
 - navegação separada em operação (**Painel, Planilha, Seguradoras**) e administração (**Coletas, Conexões**), com página ativa e skip link;
 - mobile sem estouro horizontal: **390 px de viewport = 390 px de página**.
@@ -169,7 +169,7 @@ Medição real: a página tem **514 px de largura** em uma viewport de **390 px*
 ### Nova composição do Painel
 
 1. **Faixa de contexto:** “Dados atualizados às 16:03 · 2 seguradoras precisam de atenção”.
-2. **“Precisa de atenção”** (lista curta, não parede de erros): cada item com seguradora, motivo em linguagem de negócio e **uma ação primária** (“Tentar novamente”, “Renovar acesso”).
+2. **“Atualizações pendentes”** (lista curta, não parede de erros): cada item com seguradora, motivo em linguagem de negócio e **uma ação primária** (“Tentar novamente”, “Reconectar”).
 3. **KPIs:** abertas, vencendo em 7 dias, vencidas, seguradoras OK (não “falhas” ambíguas).
 4. **Pendências prioritárias:** top 10 por vencimento, com “Ver todas”.
 5. **Saúde das seguradoras:** chips/linhas clicáveis que filtram o painel.

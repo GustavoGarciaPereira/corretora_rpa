@@ -20,6 +20,7 @@ from .clock import SystemClock
 from .config import Settings
 from .evidence import FileEvidenceStore
 from .evidence.retention import purge_files_older_than
+from .jobs import CollectionJobRunner
 from .persistence import Database, SqlAlchemyStore
 from .plugins import PluginRegistry
 from .renewal import SessionRenewalManager
@@ -43,6 +44,7 @@ class Container:
             context=PluginContext(settings=settings.plugin_context),
         )
         self.renewal = SessionRenewalManager(settings)
+        self.jobs = CollectionJobRunner(self)
         self._scheduler: BackgroundScheduler | None = None
 
     def init_db(self) -> None:
@@ -51,6 +53,13 @@ class Container:
 
     def initialize(self) -> None:
         self.init_db()
+        with self.session() as store:
+            recovered = store.fail_running_runs(
+                self.clock.now(),
+                "execução interrompida pelo reinício do painel",
+            )
+        if recovered:
+            logger.warning("%s execução(ões) interrompida(s) marcada(s) como falha", recovered)
         if self.settings.seed_demo:
             self.seed_demo()
 
@@ -88,6 +97,20 @@ class Container:
 
     def _auto_renew_available(self, slug: str) -> bool:
         return slug in AUTO_RENEW_SLUGS and self.renewal.auto_available()
+
+    def collectable_insurers(self, *, include_discovery: bool = False) -> list[tuple[str, str]]:
+        """Seguradoras que podem ser coletadas, na ordem do cadastro."""
+        manifests = {manifest.slug: manifest for manifest in self.plugins.manifests()}
+        with self.session() as store:
+            insurers = list(store.list_active_insurers())
+        collectable: list[tuple[str, str]] = []
+        for insurer in insurers:
+            manifest = manifests.get(insurer.slug)
+            if manifest is None or manifest.status == "disabled":
+                continue
+            if manifest.status == "ready" or (include_discovery and manifest.status == "discovery"):
+                collectable.append((insurer.slug, insurer.name))
+        return collectable
 
     def _start_auto_renew(self, slug: str) -> bool:
         logger.info("sessão expirada em %s; tentando renovação automática", slug)
@@ -229,6 +252,7 @@ class Container:
         )
 
     def shutdown(self) -> None:
+        self.jobs.shutdown()
         if self._scheduler is not None:
             self._scheduler.shutdown(wait=False)
             self._scheduler = None

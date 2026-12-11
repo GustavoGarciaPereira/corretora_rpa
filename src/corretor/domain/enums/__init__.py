@@ -1,3 +1,4 @@
+from .collection_job_status import CollectionJobStatus
 from .insurer_state import InsurerState
 from .pendency_kind import PendencyKind
 from .run_status import FAILED_RUN_STATUSES, RunStatus
@@ -13,6 +14,7 @@ __all__ = [
     "FAILED_RUN_STATUSES",
     "OPEN_STATUSES",
     "REOPENABLE_STATUSES",
+    "CollectionJobStatus",
     "InsurerState",
     "PendencyKind",
     "RunStatus",

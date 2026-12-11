@@ -14,17 +14,18 @@
      {% endif %}>
   {% if status == 'running' %}
   <div class="flash warning">
-    <strong>Renovando conexão…</strong>
+    <strong>Reconectando…</strong>
     {{ renewal.message }}
   </div>
   <p class="muted small">
-    A coleta será repetida automaticamente quando o login terminar.
+    A atualização será repetida automaticamente quando a conexão for
+    restabelecida.
   </p>
   {% elif status == 'success' %}
   <div class="flash success">
-    <strong>Conexão renovada.</strong>
+    <strong>Conexão restabelecida.</strong>
     {% if mode == 'plugins' %}
-    A sessão foi salva; colete novamente para atualizar os dados.
+    A conexão foi salva; colete novamente para atualizar os dados.
     {% else %}
     Coletando os dados de {{ name }}…
     {% endif %}
@@ -36,14 +37,14 @@
   {% endif %}
   {% elif status == 'idle' %}
   <div class="flash warning">
-    A renovação não está em andamento.
+    A reconexão não está em andamento.
     <a href="/sessions">Abrir Conexões</a>.
   </div>
   {% else %}
   <div class="flash error">
-    <strong>Não foi possível renovar a conexão com {{ name }}.</strong>
+    <strong>Não foi possível restabelecer a conexão com {{ name }}.</strong>
     {{ renewal.message }}
-    <a href="/sessions">Renovar manualmente</a>.
+    <a href="/sessions">Reconectar manualmente</a>.
   </div>
   {% endif %}
 </div>

@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from corretor.application.dto import OPEN_FILTER, InsurerHealth, PendencyFilters
+from corretor.application.dto import (
+    OPEN_FILTER,
+    CollectionJob,
+    InsurerHealth,
+    PendencyFilters,
+)
 from corretor.domain.enums import InsurerState, PendencyKind, WorkflowStatus
 from corretor.infrastructure.container import AUTO_RENEW_SLUGS, Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
@@ -40,17 +45,19 @@ def parse_optional_date(value: str, field: str = "data") -> date | None:
 def _attention_detail(item: InsurerHealth) -> str:
     return {
         InsurerState.FAILED: (
-            "A coleta falhou. Tente novamente; se persistir, verifique a conexão "
-            "ou a sessão do portal."
+            "Não foi possível atualizar os dados. Tente novamente; se persistir, "
+            "veja os detalhes em Coletas."
         ),
         InsurerState.PARTIAL: (
-            "A coleta foi concluída parcialmente. Confira os detalhes antes de usar os números."
+            "A atualização foi concluída em parte. Confira os detalhes antes de usar os números."
         ),
-        InsurerState.NEEDS_ATTENTION: ("A sessão do portal expirou ou exige intervenção humana."),
+        InsurerState.NEEDS_ATTENTION: (
+            "A conexão precisa ser renovada para voltar a atualizar os dados."
+        ),
         InsurerState.STALE: (
-            "Os dados estão desatualizados; a última coleta bem-sucedida está fora do prazo."
+            "Os dados estão desatualizados. Atualize para ver as pendências mais recentes."
         ),
-        InsurerState.NEVER_COLLECTED: "Esta seguradora ainda não teve uma coleta concluída.",
+        InsurerState.NEVER_COLLECTED: "Ainda não houve uma atualização concluída.",
     }[item.state]
 
 
@@ -115,6 +122,20 @@ def active_renewal_watch(container: Container, health: list[InsurerHealth]) -> l
     ]
 
 
+def visible_job(container: Container) -> CollectionJob | None:
+    """Job em andamento ou recém-concluído, para manter o status na tela."""
+    running = container.jobs.running()
+    if running is not None:
+        return running
+    latest = container.jobs.latest()
+    if latest is None or not latest.terminal or latest.finished_at is None:
+        return None
+    age = datetime.now(UTC).replace(tzinfo=None) - latest.finished_at
+    if age.total_seconds() > 120:
+        return None
+    return latest
+
+
 def dashboard_context(
     request: Request,
     store: SqlAlchemyStore,
@@ -122,6 +143,7 @@ def dashboard_context(
     filters: PendencyFilters,
     message: str = "",
     message_kind: str = "success",
+    job: CollectionJob | None = None,
 ) -> dict:
     today = container.clock.today()
     health = store.list_insurer_health(container.stale_before())
@@ -145,6 +167,7 @@ def dashboard_context(
         "message_kind": message_kind,
         "error_items": _error_items(health),
         "renewal_watch": active_renewal_watch(container, health),
+        "job": job or visible_job(container),
     }
 
 
@@ -158,7 +181,7 @@ def render_dashboard(
     partial: bool,
     message: str = "",
     message_kind: str = "success",
-    attention: list | None = None,
+    job: CollectionJob | None = None,
     renewal_watch: list[dict] | None = None,
 ):
     context = dashboard_context(
@@ -168,8 +191,8 @@ def render_dashboard(
         filters,
         message=message,
         message_kind=message_kind,
+        job=job,
     )
-    context["attention"] = attention or []
     context["renewal_watch"] = renewal_watch or context.get("renewal_watch", [])
     name = "partials/dashboard_content.html" if partial else "dashboard.html"
     return templates.TemplateResponse(request=request, name=name, context=context)

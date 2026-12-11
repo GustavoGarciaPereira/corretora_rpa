@@ -13,12 +13,12 @@
   </div>
   <div class="card {% if attention_insurers %}danger{% endif %}">
     <div class="value">{{ attention_insurers }}</div>
-    <div class="label">Seguradoras com atenção · de {{ summary.total_insurers }}</div>
+    <div class="label">Seguradoras com pendência · de {{ summary.total_insurers }}</div>
     {% if attention_insurers %}
     <div class="label muted">
-      {{ attention_breakdown.failed }} falha(s) ·
+      {{ attention_breakdown.failed }} com pendência ·
       {{ attention_breakdown.stale }} desatualizada(s) ·
-      {{ attention_breakdown.never }} sem coleta
+      {{ attention_breakdown.never }} sem atualização
     </div>
     {% endif %}
   </div>

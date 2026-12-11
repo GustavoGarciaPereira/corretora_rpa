@@ -47,14 +47,17 @@ comissão.
   Parcela, Vigência Ajustada, Ação, Produtor, Novo Venc., Data Limite e Status.
 - **Conexões** (`/sessions`) com status por portal e botão **Renovar conexão
   agora**: abre o navegador, espera o login manual, salva o `state.json` e
-  atualiza o status. Se a coleta falhar por sessão expirada, o painel abre um
-  aviso com os portais afetados.
+  atualiza o status. Se a coleta falhar por conexão expirada, o painel mostra um
+  aviso amigável e oferece reconectar; os detalhes ficam em Coletas.
 - Workflow: Detectada → Em análise → Avisada → Regularizada / Vencida / Descartada.
 - Status de saúde da coleta por seguradora — falha nunca vira “sem pendências”.
-- **Problemas visíveis**: o painel “Precisa de atenção” mostra o estado de cada
-  seguradora (falha, parcial, desatualizada, sem coleta), o resumo amigável, os
-  detalhes técnicos e uma ação por seguradora; as pills filtram o painel e a
-  fila abre por padrão com pendências abertas.
+- **Atualizações pendentes**: o painel mostra o estado de cada seguradora (não
+  atualizada, atualização parcial, dados desatualizados, sem atualização), o
+  resumo amigável e uma ação por seguradora; os detalhes técnicos ficam em
+  Coletas. As pills filtram o painel e a fila abre por padrão com pendências
+  abertas.
+- A coleta manual roda em background: o painel responde na hora, exibe o
+  progresso e atualiza os dados quando o job termina.
 - Novas seguradoras entram como **plugins**, sem alterar o núcleo.
 
 ## Arquitetura
@@ -175,15 +178,17 @@ O modo é escolhido por `BRADESCO_MODE=auto|api|html`. Em `auto`, usa a API
 quando as credenciais estão configuradas; caso contrário, usa o HTML. Nenhuma
 senha do portal fica no projeto; o segredo da API deve vir do cofre/keyring.
 
-A coleta automática (scheduler e "Coletar agora" global) considera apenas
-plugins `ready`; enquanto o manifest do Bradesco for `discovery`, ele fica fora
-da rotina. A coleta manual por slug continua permitida para homologação. Com
+A coleta automática do scheduler considera apenas plugins `ready`; enquanto o
+Bradesco ou a Allianz forem `discovery`, eles ficam fora da rotina diária. O
+botão global **Atualizar dados** inclui os plugins em `discovery` na coleta
+manual. A coleta manual por slug continua permitida para homologação. Com
 Propostas e Parcelas habilitadas, uma falha em uma fonte gera `PARTIAL` e não
 regulariza pendências do tipo que não foi verificado.
 
 Para demonstração, a página **Seguradoras** (`/plugins`) tem o botão
 **Coletar agora** por seguradora. Ele também funciona para plugins em
-`discovery` e tenta renovar a sessão automaticamente antes de repetir a coleta.
+`discovery`, roda em background e tenta renovar a sessão automaticamente antes
+de repetir a coleta.
 
 ### Login automático em background
 
@@ -207,14 +212,14 @@ corretora) e a segunda usa **`BRADESCO_LOGIN_USER`** (CPF do usuário).
 A página `/sessions` também tem **Forçar expiração da sessão**: ela remove o
 `state.json` local para testar o fluxo de renovação sem esperar o portal expirar.
 
-Além do botão, a **coleta automática e o “Coletar agora”** tentam renovar a
-sessão sozinhos quando ela expira. No painel, o `POST /collect` **não espera**
-o login: mostra “Renovando conexão…”, faz polling do resultado e repete a
-coleta quando a sessão é renovada. Só um worker de renovação roda por vez; após
-uma falha, novas tentativas automáticas aguardam o cooldown
-(`BRADESCO_AUTO_LOGIN_COOLDOWN_S`, padrão 300s). O worker também falha rápido
-quando o layout esperado não aparece, gravando URL, título e screenshot para
-diagnóstico.
+Além do botão, a **coleta automática e o “Atualizar dados”** tentam renovar a
+sessão sozinhos quando ela expira. No painel, o `POST /collect` responde na
+hora e a coleta roda em **background**; o status é atualizado por polling de
+`/collection/status/{job_id}` e o dashboard é recarregado quando o job termina.
+Só um job de coleta roda por vez; após uma falha, novas tentativas automáticas
+aguardam o cooldown (`BRADESCO_AUTO_LOGIN_COOLDOWN_S`, padrão 300s). O worker
+também falha rápido quando o layout esperado não aparece, gravando URL, título
+e screenshot para diagnóstico.
 
 Se o Bradesco exigir **reCAPTCHA/MFA**, o sistema não contorna: marca o status
 `captcha` e oferece **Renovar manualmente**. Para Vault, use

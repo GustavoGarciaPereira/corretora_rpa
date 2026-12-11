@@ -14,6 +14,11 @@
 <div class="flash {{ message_kind }}">{{ message }}</div>
 {% endif %}
 
+{% if job %}
+{% set mode = 'plugins' %}
+{% include "partials/collection_status.html" %}
+{% endif %}
+
 {% for item in renewal_watch %}
 {% set slug = item.slug %}
 {% set name = item.name %}

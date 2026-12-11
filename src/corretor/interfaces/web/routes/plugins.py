@@ -13,7 +13,7 @@ from corretor.infrastructure.persistence import SqlAlchemyStore
 
 from ..access import require_local_for_auto_renew
 from ..dependencies import get_container, get_store, get_templates
-from .common import active_renewal_watch
+from .common import active_renewal_watch, visible_job
 
 router = APIRouter()
 
@@ -22,11 +22,13 @@ def _plugins_context(
     request: Request,
     store: SqlAlchemyStore,
     container: Container,
+    job_id: str = "",
 ) -> dict:
     health = store.list_insurer_health(container.stale_before())
     manifests = container.plugins.manifests()
     manifest_slugs = {manifest.slug for manifest in manifests}
     orphan_insurers = [item for item in health if item.slug not in manifest_slugs]
+    job = container.jobs.get(job_id) if job_id else visible_job(container)
     return {
         "request": request,
         "manifests": manifests,
@@ -36,6 +38,8 @@ def _plugins_context(
         "renewal_watch": active_renewal_watch(container, health),
         "bradesco_state_exists": container.settings.bradesco_state_path.exists(),
         "bradesco_state_path": container.settings.bradesco_state_path,
+        "job": job,
+        "collection_mode": "plugins",
     }
 
 
@@ -44,11 +48,12 @@ def plugins(
     request: Request,
     message: str = "",
     message_kind: str = "success",
+    job_id: str = "",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    context = _plugins_context(request, store, container)
+    context = _plugins_context(request, store, container, job_id=job_id)
     allowed_kinds = {"success", "warning", "error"}
     context.update(
         {
@@ -71,6 +76,17 @@ def collect_plugin(
     container: Container = Depends(get_container),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
+    if container.settings.background_collection_enabled:
+        manifest = next(
+            (item for item in container.plugins.manifests() if item.slug == slug),
+            None,
+        )
+        if manifest is None:
+            raise HTTPException(status_code=404, detail=f"plugin não encontrado: {slug}")
+        job = container.jobs.submit_one(slug, name=manifest.name, auto_renew=auto_renew)
+        query = urlencode({"job_id": job.id})
+        return RedirectResponse(url=f"/plugins?{query}", status_code=303)
+
     try:
         outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
     except NotFoundError as exc:
@@ -86,7 +102,7 @@ def collect_plugin(
 
     if outcome.renewal_started:
         message_kind = "warning"
-        message = f"{outcome.insurer_name}: sessão expirada. Renovando conexão em segundo plano…"
+        message = f"{outcome.insurer_name}: conexão expirada. Reconectando em segundo plano…"
     elif outcome.ok:
         message_kind = "success"
         message = f"{outcome.insurer_name}: {outcome.status.label}"
@@ -97,6 +113,6 @@ def collect_plugin(
         message_kind = "warning"
         message = f"{outcome.insurer_name}: {outcome.status.label}"
         if outcome.status is RunStatus.NEEDS_ATTENTION:
-            message += ". Renove a conexão em Conexões."
+            message += ". Reconecte em Conexões."
     query = urlencode({"message": message, "message_kind": message_kind})
     return RedirectResponse(url=f"/plugins?{query}", status_code=303)

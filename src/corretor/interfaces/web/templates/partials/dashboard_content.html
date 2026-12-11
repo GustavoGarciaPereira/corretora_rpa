@@ -1,31 +1,9 @@
-{% if attention %}
-<div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="session-title">
-  <div class="modal-card">
-    <h2 id="session-title">Sessão expirada</h2>
-    <p>Não foi possível coletar:</p>
-    <ul>
-      {% for outcome in attention %}
-      <li>
-        <strong>{{ outcome.insurer_name }}</strong>
-        <pre class="error-text">{{ outcome.error }}</pre>
-      </li>
-      {% endfor %}
-    </ul>
-    <p class="muted">
-      Renove a conexão no navegador e tente novamente. O reCAPTCHA exige
-      intervenção humana.
-    </p>
-    <div class="actions">
-      <a class="btn primary" href="/sessions">Renovar conexão</a>
-      <button class="btn" type="button"
-              onclick="this.closest('.modal-overlay').remove()">Fechar</button>
-    </div>
-  </div>
-</div>
-{% endif %}
-
 {% if message %}
 <div class="flash {{ message_kind }}">{{ message }}</div>
+{% endif %}
+
+{% if job %}
+{% include "partials/collection_status.html" %}
 {% endif %}
 
 {% for item in renewal_watch %}
@@ -37,7 +15,7 @@
 {% if error_items %}
 <section class="panel error-panel" aria-labelledby="error-title">
   <div class="panel-header">
-    <strong id="error-title">Precisa de atenção</strong>
+    <strong id="error-title">Atualizações pendentes</strong>
     <a href="/runs">ver coletas</a>
   </div>
   <div class="error-list">
@@ -51,15 +29,9 @@
         {% endif %}
       </div>
       <p class="muted small">{{ item.detail }}</p>
-      {% if item.error %}
-      <details class="error-cell">
-        <summary class="muted small">Detalhes técnicos</summary>
-        <pre class="error-text">{{ item.error }}</pre>
-      </details>
-      {% endif %}
       <div class="actions">
         {% if item.needs_session %}
-        <a class="btn primary" href="/sessions">Renovar conexão</a>
+        <a class="btn primary" href="/sessions">Reconectar</a>
         {% endif %}
         <form hx-post="/collect/{{ item.slug }}" hx-target="#dashboard-content"
               hx-swap="innerHTML" hx-indicator="#loading">
@@ -67,6 +39,7 @@
             {{ item.retry_label }}
           </button>
         </form>
+        <a class="muted small" href="/runs">Detalhes</a>
       </div>
     </article>
     {% endfor %}
@@ -100,5 +73,6 @@
     <strong>Últimas coletas</strong>
     <a href="/runs">ver todas</a>
   </div>
+  {% set show_errors = false %}
   {% include "partials/runs_table.html" %}
 </section>

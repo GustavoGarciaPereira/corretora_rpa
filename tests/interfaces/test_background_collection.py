@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import threading
+
+from fastapi.testclient import TestClient
+
+from corretor.application.dto import CollectionOutcome
+from corretor.domain.enums import CollectionJobStatus, RunStatus
+from corretor.interfaces.web.app import create_app
+
+
+def _async_settings(settings):
+    return settings.model_copy(update={"background_collection_enabled": True})
+
+
+def test_collect_em_background_retorna_status_e_atualiza_painel(settings, monkeypatch) -> None:
+    app = create_app(_async_settings(settings))
+    started = threading.Event()
+    release = threading.Event()
+
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+
+        def slow_collect(slug, **kwargs):
+            started.set()
+            release.wait(timeout=5)
+            return CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Seguradora Demo",
+                status=RunStatus.SUCCESS,
+                items_found=1,
+            )
+
+        monkeypatch.setattr(container, "collect", slow_collect)
+
+        response = client.post("/collect")
+        assert response.status_code == 200
+        assert "Atualizando dados" in response.text
+
+        job = container.jobs.latest()
+        assert job is not None
+        assert job.running is True
+        assert started.wait(timeout=5)
+
+        release.set()
+        finished = container.jobs.wait(job.id, timeout=5)
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+
+        status = client.get(f"/collection/status/{job.id}")
+        assert status.status_code == 200
+        assert status.headers["HX-Trigger"] == "collection-finished"
+        assert "Atualização concluída" in status.text
+        assert "Seguradora Demo · Sucesso" in status.text
+
+        partial = client.get("/dashboard")
+        assert partial.status_code == 200
+        assert "Seguradora Demo" in partial.text
+        assert "Atualizando dados" not in partial.text
+
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "Parcelas pendentes" in home.text
+
+
+def test_collect_one_em_background(settings, monkeypatch) -> None:
+    app = create_app(_async_settings(settings))
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+
+        calls = {}
+
+        def fake_collect(slug, **kwargs):
+            calls.update(kwargs)
+            return CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Seguradora Demo",
+                status=RunStatus.SUCCESS,
+                items_found=1,
+            )
+
+        monkeypatch.setattr(container, "collect", fake_collect)
+
+        response = client.post("/collect/demo?auto_renew=false")
+        assert response.status_code == 200
+        assert "Atualizando dados" in response.text or "Atualização concluída" in response.text
+
+        job = container.jobs.latest()
+        assert job is not None
+        finished = container.jobs.wait(job.id, timeout=5)
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert [outcome.insurer_slug for outcome in finished.outcomes] == ["demo"]
+        assert calls == {"auto_renew": False, "wait_for_renewal": True}
+
+
+def test_status_de_job_inexistente_retorna_404(settings) -> None:
+    app = create_app(_async_settings(settings))
+    with TestClient(app) as client:
+        response = client.get("/collection/status/inexistente")
+        assert response.status_code == 404
+
+
+def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
+    app = create_app(_async_settings(settings))
+    with TestClient(app) as client:
+        container = app.state.container
+        calls = {}
+
+        def fake_collect(slug, **kwargs):
+            calls.update(kwargs)
+            return CollectionOutcome(
+                insurer_slug=slug,
+                insurer_name="Seguradora Demo",
+                status=RunStatus.SUCCESS,
+                items_found=1,
+            )
+
+        monkeypatch.setattr(container, "collect", fake_collect)
+
+        response = client.post("/plugins/demo/collect", follow_redirects=False)
+        assert response.status_code == 303
+        location = response.headers["location"]
+        assert location.startswith("/plugins?job_id=")
+
+        job = container.jobs.latest()
+        assert job is not None
+        finished = container.jobs.wait(job.id, timeout=5)
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert calls == {"auto_renew": True, "wait_for_renewal": True}
+
+        page = client.get(location)
+        assert page.status_code == 200
+        assert "Atualização concluída" in page.text
+        assert "Seguradora Demo · Sucesso" in page.text
+
+        status = client.get(f"/collection/status/{job.id}?mode=plugins")
+        assert status.status_code == 200
+        assert status.headers["HX-Refresh"] == "true"
+
+
+def test_collectable_insurers_inclui_discovery_apenas_no_manual(container) -> None:
+    with container.session() as store:
+        store.create_insurer("demo", "Seguradora Demo", "demo")
+        store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+
+    automatic = [slug for slug, _ in container.collectable_insurers()]
+    manual = {slug for slug, _ in container.collectable_insurers(include_discovery=True)}
+
+    assert automatic == ["demo"]
+    assert manual == {"demo", "bradesco"}

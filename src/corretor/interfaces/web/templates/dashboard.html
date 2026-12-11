@@ -8,10 +8,12 @@
     <p class="muted">Visão consolidada das seguradoras monitoradas.</p>
   </div>
   <div class="actions">
-    <form hx-post="/collect" hx-target="#dashboard-content" hx-swap="innerHTML" hx-indicator="#loading">
+    <form hx-post="/collect" hx-target="#dashboard-content" hx-swap="innerHTML"
+          hx-indicator="#loading" hx-sync="#dashboard-content:replace">
       <button class="btn primary" type="submit">Atualizar dados</button>
     </form>
-    <form hx-post="/mark-overdue" hx-target="#dashboard-content" hx-swap="innerHTML" hx-indicator="#loading">
+    <form hx-post="/mark-overdue" hx-target="#dashboard-content" hx-swap="innerHTML"
+          hx-indicator="#loading" hx-sync="#dashboard-content:replace">
       <button class="btn" type="submit">Atualizar vencidas</button>
     </form>
     <span id="loading" class="htmx-indicator muted">Atualizando…</span>
@@ -24,7 +26,8 @@
       hx-swap="innerHTML"
       hx-trigger="change"
       hx-push-url="true"
-      hx-indicator="#loading">
+      hx-indicator="#loading"
+      hx-sync="#dashboard-content:replace">
   <div>
     <label for="insurer">Seguradora</label>
     <select id="insurer" name="insurer">
@@ -70,7 +73,13 @@
   </div>
 </form>
 
-<div id="dashboard-content">
+<div id="dashboard-content"
+     hx-get="/dashboard"
+     hx-trigger="collection-finished from:body"
+     hx-target="this"
+     hx-swap="innerHTML"
+     hx-include="#filters"
+     hx-sync="this:replace">
   {% include "partials/dashboard_content.html" %}
 </div>
 {% endblock %}

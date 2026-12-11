@@ -458,16 +458,22 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   confirmação) quando há `state.json`; o estado/path e o comando manual ficam
   em “Avançado”.
 - `GET /dashboard` devolve partial; `GET /` devolve a página completa.
-- `POST /collect` dispara coleta e devolve o partial atualizado com mensagem.
-  Se a sessão do Bradesco expirou, a renovação inicia em segundo plano e o
-  painel faz polling de `/renewal/{slug}/status`; ao concluir, a coleta é
-  repetida automaticamente com `?auto_renew=false`.
+- `POST /collect` enfileira uma coleta em background e devolve o partial com o
+  status do job. O painel faz polling de `/collection/status/{job_id}` e
+  atualiza `#dashboard-content` quando o job termina. O botão global inclui
+  plugins `discovery` na coleta manual; o scheduler continua restrito a
+  `ready`. A renovação de sessão ocorre dentro do job; se a sessão do Bradesco
+  expirar, o job tenta o login automático e repete a coleta.
+- A tela principal não expõe erro técnico nem mecânica de portal: mostra status
+  amigável, idade dos dados e, quando necessário, uma ação de reconexão.
+  Detalhes completos ficam em `/runs` e `/sessions`.
 - Atualização de status na linha via `hx-post` + swap da `<tr>`.
 - Página de detalhe da pendência com formulário completo e histórico de eventos.
 - Exportação CSV com os filtros atuais.
 - Página `/plugins` (Seguradoras) lista plugins carregados, versões, status e
   erros e permite **coletar agora** por seguradora, inclusive `discovery`; a
-  ação tenta renovar a sessão automaticamente e repete a coleta.
+  ação roda em background, tenta renovar a sessão automaticamente e repete a
+  coleta.
 - `GET /health` e `GET /healthz` expõem o mesmo status JSON (banco,
   seguradoras desatualizadas/falhas e erros de plugin); `503` quando o banco
   está indisponível. `/health` existe para sondas de infraestrutura.
@@ -475,10 +481,11 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   o botão abre o navegador, espera o login manual, salva o `state.json`
   automaticamente e faz polling do resultado. Também permite **forçar a
   expiração** removendo o `state.json` local e o resultado da renovação para
-  testar o fluxo. Falha de sessão no `POST
-  /collect` não bloqueia a resposta: o painel mostra “Renovando conexão…”, faz
-  polling do resultado e repete a coleta quando o login termina. Se a renovação
-  falhar, o painel aponta para `/sessions` e mantém o erro completo.
+  testar o fluxo. Falha de conexão no `POST
+  /collect` não bloqueia a resposta: o job roda em background, o painel mostra
+  o progresso e faz polling do status; ao restabelecer a conexão, a coleta é
+  repetida. Se a renovação falhar, o painel mostra uma ação amigável de
+  reconexão e mantém o detalhe completo em `/sessions`/`/runs`.
   O endpoint de renovação abre um navegador na máquina do servidor. As rotas de
   conexão exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`) e
   retornam `403` fora dele; o `POST /collect` também pode iniciar renovação. O
@@ -489,13 +496,13 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   mudança de estado com `Origin` de outro site é rejeitado (403); CSRF completo
   fica para a Etapa 2. A autenticação da Etapa 2 é o pré-requisito para acesso
   remoto.
-- O painel tem a seção **“Precisa de atenção”** com estado por seguradora
-  (falha, parcial, aguardando intervenção, desatualizada, sem coleta), resumo
-  amigável, **detalhes técnicos** expansíveis e ação por seguradora
-  (`Tentar novamente`, `Coletar agora`, `Renovar conexão`). As pills de
-  seguradora são clicáveis e filtram o painel; a fila abre por padrão com
-  **pendências abertas**. `/sessions` e `/runs` (Coletas) mantêm o detalhe
-  completo do erro.
+- O painel tem a seção **“Atualizações pendentes”** com estado por seguradora
+  (não atualizada, atualização parcial, reconexão pendente, dados
+  desatualizados, sem atualização), resumo amigável e ação por seguradora
+  (`Tentar novamente`, `Coletar agora`, `Reconectar`). As pills de seguradora
+  são clicáveis e filtram o painel; a fila abre por padrão com **pendências
+  abertas**. `/sessions` e `/runs` (Coletas) mantêm o detalhe completo do erro;
+  a tela principal não exibe stack trace nem nome de portal.
 - Acessibilidade básica: labels associados, foco visível, contraste, tabela
   semântica.
 - Sem framework de frontend/build step. CSS próprio e enxuto.
@@ -537,7 +544,7 @@ verificado; a ausência só regulariza dentro da janela de 90 dias.
 Configuração por ambiente (`.env`): `ENVIRONMENT`, `PANEL_LOCAL_ONLY`, `DATABASE_URL`,
 `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
-`PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
+`PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,
@@ -576,12 +583,12 @@ rápido (com URL, título e screenshot) quando o layout esperado não aparece ap
 o CNPJ, em vez de esperar o timeout inteiro. A coleta automática e o
 `POST /collect` tentam `auto_renew()` quando o resultado é `NEEDS_ATTENTION` e
 repetem a coleta em caso de sucesso — o fluxo normal não exige clique em
-“Renovar”. O `POST /collect` não espera a renovação: inicia em segundo plano e
-faz polling no painel. Um lock impede dois workers simultâneos e o cooldown
-(`BRADESCO_AUTO_LOGIN_COOLDOWN_S`, padrão 300s) evita repetir o login
-automático logo após uma falha; a renovação manual em `/sessions` ignora o
-cooldown. Não contornar captcha/MFA nem expor o endpoint publicamente sem
-autenticação.
+“Renovar”. O job de coleta roda em background e o painel faz polling do status;
+a renovação e a repetição acontecem dentro do job. Um lock impede dois workers
+simultâneos e o cooldown (`BRADESCO_AUTO_LOGIN_COOLDOWN_S`, padrão 300s) evita
+repetir o login automático logo após uma falha; a renovação manual em
+`/sessions` ignora o cooldown. Não contornar captcha/MFA nem expor o endpoint
+publicamente sem autenticação.
 
 ## 10. Convenções de código
 
