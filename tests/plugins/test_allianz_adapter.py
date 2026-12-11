@@ -326,3 +326,43 @@ def test_csv_invalido_no_ramo_falha(monkeypatch) -> None:
 
     with pytest.raises(AdapterError, match="ramo"):
         subject._collect_sources(context)
+
+
+class FakeBody:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def inner_text(self, timeout: int | None = None) -> str:
+        return self.text
+
+
+class FakeLoginPage:
+    def __init__(self, url: str, title: str, body: str = "") -> None:
+        self.url = url
+        self._title = title
+        self._body = body
+
+    def title(self) -> str:
+        return self._title
+
+    def locator(self, selector: str) -> FakeBody:
+        return FakeBody(self._body)
+
+
+def test_reconhece_login_e_sessao_expirada_da_allianz() -> None:
+    subject = adapter()
+
+    assert subject._is_login_page(FakeLoginPage("https://www.allianznet.com.br/idp/", "Login"))
+    assert subject._is_login_page(
+        FakeLoginPage(
+            "https://www.allianznet.com.br/drbl13/avencer/control.do",
+            "Gestão de erros",
+        )
+    )
+    assert not subject._is_login_page(
+        FakeLoginPage(
+            "https://www.allianznet.com.br/drbl13/avencer/control.do",
+            "Parcelas Inadimplentes",
+            "Recibo Parcela Apólice",
+        )
+    )

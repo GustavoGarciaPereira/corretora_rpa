@@ -385,19 +385,29 @@ class AllianzAdapter:
             path = urlsplit(page.url).path.lower()
         except Exception:
             path = ""
-        if any(token in path for token in ("/login", "/nidp/", "/plogin")):
+        if any(token in path for token in ("/login", "/nidp/", "/plogin", "/idp/")):
             return True
         try:
             title = page.title().lower()
         except Exception:
             title = ""
-        if "access gateway" in title or "gestão de erros" in title or "gestao de erros" in title:
+        if (
+            "access gateway" in title
+            or "gestão de erros" in title
+            or "gestao de erros" in title
+            or "login" in title
+        ):
             return True
         try:
             text = page.locator("body").inner_text(timeout=2_000).lower()
         except Exception:
             text = ""
-        return "entre com seus dados" in text or "access gateway" in text
+        return (
+            "entre com seus dados" in text
+            or "access gateway" in text
+            or "identification" in text
+            or "password" in text
+        )
 
 
 def _parse_screen_int(value: str, field: str) -> int:
