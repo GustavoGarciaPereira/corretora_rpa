@@ -9,7 +9,10 @@ from corretor.infrastructure.container import Container
 
 from .dependencies import get_container
 
-LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
+# ``testclient`` é o host sintético do Starlette TestClient; não existe como
+# cliente de rede real e permite testar o painel local sem abrir exceções na
+# aplicação em produção.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "testclient"})
 LOCAL_ONLY_DETAIL = "Conexões só podem ser gerenciadas a partir da máquina local"
 
 

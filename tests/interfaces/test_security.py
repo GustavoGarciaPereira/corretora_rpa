@@ -5,6 +5,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from corretor.domain.entities import RawInstallment
+from corretor.interfaces.web.access import LOCAL_ONLY_DETAIL
 from corretor.interfaces.web.app import create_app
 
 
@@ -21,13 +22,44 @@ def test_auto_renew_bloqueado_fora_do_loopback(settings) -> None:
         assert client.post("/plugins/demo/collect?auto_renew=true").status_code == 403
 
 
-def test_coleta_sem_auto_renew_continua_permitida_fora_do_loopback(settings) -> None:
+def test_coleta_bloqueada_fora_do_loopback_mesmo_sem_auto_renew(settings) -> None:
     app = create_app(local_only_settings(settings))
 
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
         response = client.post("/collect/demo?auto_renew=false")
-        assert response.status_code == 200
-        assert "Coleta concluída: Seguradora Demo." in response.text
+        assert response.status_code == 403
+        assert response.json()["detail"] == LOCAL_ONLY_DETAIL
+
+
+def test_painel_bloqueado_fora_do_loopback(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app, client=("10.0.0.5", 50000)) as client:
+        assert client.get("/").status_code == 403
+        assert client.get("/export.csv").status_code == 403
+        assert client.post("/mark-overdue").status_code == 403
+        assert client.get("/health").status_code == 200
+
+        html = client.get("/", headers={"Accept": "text/html"})
+        assert html.status_code == 403
+        assert "Acesso restrito" in html.text
+
+
+def test_favicon_e_headers_de_seguranca(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        favicon = client.get("/favicon.ico", follow_redirects=False)
+        assert favicon.status_code == 308
+        assert favicon.headers["location"] == "/static/favicon.svg"
+
+        home = client.get("/")
+        assert home.status_code == 200
+        assert home.headers["x-content-type-options"] == "nosniff"
+        assert home.headers["x-frame-options"] == "DENY"
+        assert home.headers["referrer-policy"] == "no-referrer"
+        assert "content-security-policy" in home.headers
+        assert home.headers["cache-control"] == "no-store"
 
 
 def test_auto_renew_permitido_no_loopback(settings) -> None:

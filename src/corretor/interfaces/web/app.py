@@ -6,18 +6,46 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from corretor.domain.errors import NotFoundError
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 
-from .access import origin_is_same_site
+from .access import LOCAL_ONLY_DETAIL, is_local_request, origin_is_same_site
 from .filters import register_filters
 from .routes import ROUTERS
 
 logger = logging.getLogger(__name__)
+
+_LOCAL_ONLY_HTML = """<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Acesso restrito</title></head>
+<body>
+  <main>
+    <h1>Acesso restrito</h1>
+    <p>O painel só pode ser acessado a partir da máquina local.</p>
+    <p>Para acesso remoto, use VPN/SSH com autenticação. A autenticação da
+    Etapa 2 é pré-requisito.</p>
+  </main>
+</body>
+</html>"""
+
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'unsafe-inline' "
+        "https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' "
+        "https://cdn.jsdelivr.net; img-src 'self' data: "
+        "https://fastapi.tiangolo.com; font-src 'self'; connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    ),
+}
 
 
 def configure_logging(level: str) -> None:
@@ -51,6 +79,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.container = container
 
+    @app.exception_handler(NotFoundError)
+    async def not_found_handler(_request: Request, exc: NotFoundError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
     @app.middleware("http")
     async def reject_cross_origin_state_change(request: Request, call_next):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -81,6 +113,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return response
 
+    @app.middleware("http")
+    async def local_only_panel(request: Request, call_next):
+        if (
+            not settings.panel_local_only
+            or request.url.path in {"/health", "/healthz"}
+            or is_local_request(request)
+        ):
+            return await call_next(request)
+        if "text/html" in request.headers.get("accept", "").lower():
+            return HTMLResponse(_LOCAL_ONLY_HTML, status_code=403)
+        return JSONResponse({"detail": LOCAL_ONLY_DETAIL}, status_code=403)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        if request.url.scheme == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        content_type = response.headers.get("content-type", "").lower()
+        if content_type.startswith("text/html") or "csv" in content_type or "excel" in content_type:
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     base_dir = Path(__file__).resolve().parent
     static_dir = base_dir / "static"
     app.mount(
@@ -98,6 +157,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         asset_version = "1"
     templates.env.globals["asset_version"] = asset_version
     app.state.templates = templates
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> RedirectResponse:
+        return RedirectResponse(url="/static/favicon.svg", status_code=308)
 
     for router in ROUTERS:
         app.include_router(router)

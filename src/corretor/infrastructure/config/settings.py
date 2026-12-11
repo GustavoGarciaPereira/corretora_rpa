@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Corretor RPA"
     environment: str = "development"
+    panel_local_only: bool = True
     log_level: str = "INFO"
 
     database_url: str = f"sqlite:///{BASE_DIR / 'data' / 'corretor.db'}"

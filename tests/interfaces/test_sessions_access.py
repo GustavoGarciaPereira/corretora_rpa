@@ -31,7 +31,8 @@ def test_sessions_permite_loopback(settings) -> None:
 
 
 def test_sessions_permite_remoto_quando_configurado(settings) -> None:
-    app = create_app(settings)
+    remote_settings = settings.model_copy(update={"panel_local_only": False})
+    app = create_app(remote_settings)
 
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
         assert client.get("/sessions").status_code == 200
