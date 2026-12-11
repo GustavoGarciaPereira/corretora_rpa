@@ -57,7 +57,7 @@ def test_favicon_e_headers_de_seguranca(settings) -> None:
         assert home.status_code == 200
         assert home.headers["x-content-type-options"] == "nosniff"
         assert home.headers["x-frame-options"] == "DENY"
-        assert home.headers["referrer-policy"] == "no-referrer"
+        assert home.headers["referrer-policy"] == "same-origin"
         assert "content-security-policy" in home.headers
         assert home.headers["cache-control"] == "no-store"
 
