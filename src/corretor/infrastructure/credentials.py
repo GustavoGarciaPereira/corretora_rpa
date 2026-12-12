@@ -80,6 +80,46 @@ def credentials_available(settings: Settings) -> bool:
         return False
 
 
+def resolve_allianz_credentials(settings: Settings) -> LoginCredentials:
+    if settings.allianz_credential_source == "env":
+        login = settings.allianz_login.strip()
+        secret = settings.allianz_login_password
+        password = secret.get_secret_value() if isinstance(secret, SecretStr) else ""
+        if not login or not password:
+            raise CredentialsError("ALLIANZ_LOGIN e ALLIANZ_LOGIN_PASSWORD não configurados")
+        return LoginCredentials(login=login, user=login, password=password)
+
+    keyring = _keyring()
+    try:
+        raw = keyring.get_password(
+            settings.allianz_keyring_service,
+            settings.allianz_keyring_username,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise CredentialsError(
+            "falha ao acessar o keyring; verifique o backend do sistema"
+        ) from exc
+    if not raw:
+        raise CredentialsError("credenciais da Allianz não cadastradas no keyring")
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise CredentialsError("credenciais inválidas no keyring") from exc
+    login = str(data.get("login") or data.get("user") or "").strip()
+    password = str(data.get("password") or "")
+    if not login or not password:
+        raise CredentialsError("credenciais incompletas no keyring")
+    return LoginCredentials(login=login, user=login, password=password)
+
+
+def credentials_available_allianz(settings: Settings) -> bool:
+    try:
+        resolve_allianz_credentials(settings)
+        return True
+    except CredentialsError:
+        return False
+
+
 def store_bradesco_credentials(
     settings: Settings,
     login: str,

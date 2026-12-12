@@ -153,9 +153,18 @@ sem janela.
 ## Sessão e renovação
 
 - O `state.json` do Playwright é suficiente para reutilizar a sessão.
-- A sessão expira; a renovação é manual nesta etapa. Auto-login/MFA para a
-  Allianz ainda não foi implementado.
-- Para gerar a sessão, use a descoberta assistida e copie o estado:
+- **Login automático:** `tools/auto_login_allianz.py` usa
+  `ALLIANZ_LOGIN`/`ALLIANZ_LOGIN_PASSWORD` (env) ou o keyring. A tela tem
+  `input[name='username']`, `input[name='password']` e **Iniciar sessão**.
+  Depois do login, o worker abre a tela legada
+  (`ALLIANZ_LEGACY_URL`/`table#tableResult`) e só então salva o `state.json`.
+  Com `ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, mantém o navegador visível
+  aberto para conclusão manual.
+- **Renovação manual:** o botão **Renovar manualmente** em `/sessions` usa
+  `tools/renew_allianz.py`, que não exige credenciais no `.env`: o operador faz
+  o login no navegador e o estado é salvo quando a tela legada carregar.
+- Para gerar a sessão pela descoberta assistida, o comando antigo continua
+  válido:
 
 ```bash
 uv run python tools/discover_portal.py \
@@ -246,7 +255,8 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
 - Testes: fixture CSV anonimizada, parser, totais por cabeçalho, URL de
   export, sessão expirada, CSV inválido e configuração. Suite verde e
   `ruff` limpo.
-- A sessão continua manual; não há auto-login da Allianz nesta etapa.
+- O auto-login e a renovação manual estão implementados; a validação real do
+  auto-login depende das credenciais da Allianz no `.env` local ou keyring.
 - **Validação real concluída em 2026-12-10:** o adapter retornou 3 itens e a
   coleta no banco foi idempotente.
 
@@ -257,7 +267,9 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
 3. ~~Parser CSV + fixture + testes.~~ Concluído.
 4. ~~Coleta real com sessão nova; `SUCCESS`, 3 itens e idempotência.~~
    Concluído em 2026-12-10.
-5. Pendente: sombra de 3 dias úteis, comparando com os totais da tela, antes
+5. Pendente: validar o auto-login real com `ALLIANZ_LOGIN`/
+   `ALLIANZ_LOGIN_PASSWORD` e confirmar que o `state.json` salvo coleta.
+6. Pendente: sombra de 3 dias úteis, comparando com os totais da tela, antes
    de promover o manifest para `ready`.
-6. Pendente: expurgar a captura `data/discovery/allianz/20261210T123300Z/`
+7. Pendente: expurgar a captura `data/discovery/allianz/20261210T123300Z/`
    após a sombra/promoção (contém PII/sessão).

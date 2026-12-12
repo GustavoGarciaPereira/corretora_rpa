@@ -12,7 +12,7 @@ from corretor.application.dto import (
     PendencyFilters,
 )
 from corretor.domain.enums import InsurerState, PendencyKind, WorkflowStatus
-from corretor.infrastructure.container import AUTO_RENEW_SLUGS, Container
+from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
 
@@ -111,15 +111,16 @@ def _is_filtered(filters: PendencyFilters) -> bool:
 
 
 def active_renewal_watch(container: Container, health: list[InsurerHealth]) -> list[dict]:
-    if container.renewal.status().status != "running":
+    running = [
+        slug for slug, manager in container.renewals.items() if manager.status().status == "running"
+    ]
+    if not running:
         return []
     names = {item.slug: item.name for item in health}
     for manifest in container.plugins.manifests():
-        if manifest.slug in AUTO_RENEW_SLUGS:
+        if manifest.slug in running:
             names.setdefault(manifest.slug, manifest.name)
-    return [
-        {"slug": slug, "name": names[slug]} for slug in sorted(AUTO_RENEW_SLUGS) if slug in names
-    ]
+    return [{"slug": slug, "name": names[slug]} for slug in sorted(running) if slug in names]
 
 
 def visible_job(container: Container) -> CollectionJob | None:

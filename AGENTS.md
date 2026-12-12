@@ -551,7 +551,11 @@ Configuração por ambiente (`.env`): `ENVIRONMENT`, `PANEL_LOCAL_ONLY`, `DATABA
 `BRADESCO_PRESTACOES_MAX_PAGES`, `BRADESCO_HEADLESS`,
 `BRADESCO_TIMEOUT_MS`, `ALLIANZ_STATE_PATH`, `ALLIANZ_LEGACY_URL`,
 `ALLIANZ_EXPORT_URL`, `ALLIANZ_HEADLESS`, `ALLIANZ_TIMEOUT_MS`,
-`ALLIANZ_MAX_PAGES`.
+`ALLIANZ_MAX_PAGES`, `ALLIANZ_LOGIN_URL`, `ALLIANZ_CREDENTIAL_SOURCE`
+(`keyring|env`), `ALLIANZ_KEYRING_SERVICE`, `ALLIANZ_KEYRING_USERNAME`,
+`ALLIANZ_LOGIN`, `ALLIANZ_LOGIN_PASSWORD`, `ALLIANZ_AUTO_LOGIN_ENABLED`,
+`ALLIANZ_AUTO_LOGIN_HEADLESS`, `ALLIANZ_AUTO_LOGIN_TIMEOUT_S`,
+`ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S`, `ALLIANZ_AUTO_LOGIN_COOLDOWN_S`.
 
 API Bradesco: `BRADESCO_MODE` (`auto|api|html`), `BRADESCO_API_BASE_URL`,
 `BRADESCO_API_TOKEN_URL`, `BRADESCO_API_CLIENT_ID`,
@@ -575,12 +579,18 @@ Login automático: `BRADESCO_AUTO_LOGIN_ENABLED`,
 `BRADESCO_KEYRING_USERNAME`, `BRADESCO_LOGIN` (CNPJ da primeira página),
 `BRADESCO_LOGIN_USER` (CPF da segunda página), `BRADESCO_LOGIN_PASSWORD`,
 `BRADESCO_AUTO_LOGIN_HEADLESS`, `BRADESCO_AUTO_LOGIN_TIMEOUT_S`,
-`BRADESCO_AUTO_LOGIN_COOLDOWN_S`. Credenciais do portal ficam no keyring/Vault
+`BRADESCO_AUTO_LOGIN_MANUAL_FALLBACK_S`, `BRADESCO_AUTO_LOGIN_COOLDOWN_S`.
+Credenciais do portal ficam no keyring/Vault
 (nunca em código, `.env` commitado ou logs). O worker
-`tools/auto_login_bradesco.py` tenta preencher o login; se houver
-captcha/MFA, retorna `captcha` e a UI oferece renovação manual. O worker falha
-rápido (com URL, título e screenshot) quando o layout esperado não aparece após
-o CNPJ, em vez de esperar o timeout inteiro. A coleta automática e o
+`tools/auto_login_bradesco.py` normaliza CNPJ/CPF para dígitos, fecha o banner
+de cookies por texto e espera a transição do CNPJ para a página de CPF/senha
+(`login.bradescoseguros.com.br`) antes de decidir o próximo passo. Se houver
+captcha/MFA, retorna `captcha` e a UI oferece renovação manual. Com
+`BRADESCO_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, o worker mantém o navegador visível
+aberto para o operador concluir o login e salva o `state.json` se a área logada
+aparecer; isso exige `DISPLAY` e força o modo visível. O worker falha rápido
+(com URL, título e screenshot) quando o layout esperado não aparece após o
+CNPJ, em vez de esperar o timeout inteiro. A coleta automática e o
 `POST /collect` tentam `auto_renew()` quando o resultado é `NEEDS_ATTENTION` e
 repetem a coleta em caso de sucesso — o fluxo normal não exige clique em
 “Renovar”. O job de coleta roda em background e o painel faz polling do status;
@@ -589,6 +599,15 @@ simultâneos e o cooldown (`BRADESCO_AUTO_LOGIN_COOLDOWN_S`, padrão 300s) evita
 repetir o login automático logo após uma falha; a renovação manual em
 `/sessions` ignora o cooldown. Não contornar captcha/MFA nem expor o endpoint
 publicamente sem autenticação.
+
+Allianz: o login automático lê `ALLIANZ_LOGIN`/`ALLIANZ_LOGIN_PASSWORD` (env)
+ou o keyring; a tela usa `input[name='username']`, `input[name='password']` e
+**Iniciar sessão**. Depois do login, o worker valida a tela legada
+(`table#tableResult`) e só então salva o `state.json`. Com
+`ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, mantém o navegador visível aberto
+para conclusão manual. O botão **Renovar manualmente** em `/sessions` usa
+`tools/renew_allianz.py`, que não precisa de credenciais no `.env`: o operador
+faz o login no navegador e o estado é salvo quando a tela legada carrega.
 
 ## 10. Convenções de código
 

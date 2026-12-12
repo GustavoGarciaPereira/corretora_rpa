@@ -16,6 +16,7 @@ from corretor.application.services import CollectionService, PendencyService
 from corretor.domain.entities import PluginContext
 from corretor.domain.enums import RunStatus
 
+from .allianz_renewal import AllianzRenewalManager
 from .clock import SystemClock
 from .config import Settings
 from .evidence import FileEvidenceStore
@@ -28,7 +29,7 @@ from .scheduling import daily_collection_trigger
 
 logger = logging.getLogger(__name__)
 
-AUTO_RENEW_SLUGS = frozenset({"bradesco"})
+AUTO_RENEW_SLUGS = frozenset({"bradesco", "allianz"})
 
 
 class Container:
@@ -44,6 +45,11 @@ class Container:
             context=PluginContext(settings=settings.plugin_context),
         )
         self.renewal = SessionRenewalManager(settings)
+        self.allianz_renewal = AllianzRenewalManager(settings)
+        self.renewals = {
+            "bradesco": self.renewal,
+            "allianz": self.allianz_renewal,
+        }
         self.jobs = CollectionJobRunner(self)
         self._scheduler: BackgroundScheduler | None = None
 
@@ -96,7 +102,8 @@ class Container:
                     self.collection_service(store).collect(manifest.slug)
 
     def _auto_renew_available(self, slug: str) -> bool:
-        return slug in AUTO_RENEW_SLUGS and self.renewal.auto_available()
+        manager = self.renewals.get(slug)
+        return manager is not None and manager.auto_available()
 
     def collectable_insurers(self, *, include_discovery: bool = False) -> list[tuple[str, str]]:
         """Seguradoras que podem ser coletadas, na ordem do cadastro."""
@@ -113,8 +120,11 @@ class Container:
         return collectable
 
     def _start_auto_renew(self, slug: str) -> bool:
+        manager = self.renewals.get(slug)
+        if manager is None:
+            return False
         logger.info("sessão expirada em %s; tentando renovação automática", slug)
-        status = self.renewal.start(auto=True, respect_cooldown=True)
+        status = manager.start(auto=True, respect_cooldown=True)
         if status.status in {"running", "success"}:
             return True
         logger.warning(
@@ -141,8 +151,11 @@ class Container:
             or not self._auto_renew_available(slug)
         ):
             return outcome
+        manager = self.renewals.get(slug)
+        if manager is None:
+            return outcome
         if wait_for_renewal:
-            renewal = self.renewal.auto_renew()
+            renewal = manager.auto_renew()
             if renewal.status == "success":
                 with self.session() as store:
                     outcome = self.collection_service(store).collect(slug)
@@ -169,20 +182,32 @@ class Container:
         ]
         if not renewable:
             return outcomes
+        renewable_slugs = sorted({outcome.insurer_slug for outcome in renewable})
         if wait_for_renewal:
-            logger.info("sessão expirada; tentando renovação automática")
-            renewal = self.renewal.auto_renew()
-            if renewal.status == "success":
+            renewed: set[str] = set()
+            for slug in renewable_slugs:
+                manager = self.renewals.get(slug)
+                if manager is None:
+                    continue
+                logger.info("sessão expirada em %s; tentando renovação automática", slug)
+                renewal = manager.auto_renew()
+                if renewal.status == "success":
+                    renewed.add(slug)
+                else:
+                    logger.warning(
+                        "renovação automática de %s não concluída: %s",
+                        slug,
+                        renewal.message,
+                    )
+            if renewed:
                 logger.info("sessão renovada automaticamente; repetindo coleta")
                 with self.session() as store:
                     outcomes = self.collection_service(store).collect_all()
-            else:
-                logger.warning("renovação automática não concluída: %s", renewal.message)
             return outcomes
         started: set[str] = set()
-        for outcome in renewable:
-            if self._start_auto_renew(outcome.insurer_slug):
-                started.add(outcome.insurer_slug)
+        for slug in renewable_slugs:
+            if self._start_auto_renew(slug):
+                started.add(slug)
         if not started:
             return outcomes
         return [

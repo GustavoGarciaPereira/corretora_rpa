@@ -16,6 +16,26 @@ RENEW_BRADESCO = (
     "uv run python tools/discover_portal.py --slug bradesco "
     "--state data/sessions/bradesco.json --pause"
 )
+RENEW_ALLIANZ = (
+    "uv run python tools/discover_portal.py --slug allianz "
+    '--url "https://www.allianznet.com.br/ngx-azb-epac/public/home" --channel chrome'
+)
+MANUAL_COMMANDS = {
+    "bradesco": RENEW_BRADESCO,
+    "allianz": RENEW_ALLIANZ,
+}
+MANUAL_HINTS = {
+    "bradesco": (
+        "Faça o login manual, navegue até AUTO/Propostas Pendentes e clique em "
+        "Resume no Playwright Inspector. Depois copie o novo state.json para o "
+        "caminho acima."
+    ),
+    "allianz": (
+        "Faça o login no navegador, entre em Parcelas Inadimplentes e pressione "
+        "ENTER no terminal. Depois copie o state.json gerado para o caminho "
+        "acima."
+    ),
+}
 
 
 def _state(item) -> tuple[str, str]:
@@ -29,6 +49,21 @@ def _portal_name(container: Container, slug: str) -> str:
     return slug.title()
 
 
+def _manager(container: Container, slug: str):
+    manager = container.renewals.get(slug)
+    if manager is None:
+        raise HTTPException(status_code=404, detail="Renovação não configurada")
+    return manager
+
+
+def _state_path(container: Container, slug: str):
+    if slug == "bradesco":
+        return container.settings.bradesco_state_path
+    if slug == "allianz":
+        return container.settings.allianz_state_path
+    return None
+
+
 @router.get("/sessions", response_class=HTMLResponse)
 def sessions(
     request: Request,
@@ -38,13 +73,28 @@ def sessions(
     templates: Jinja2Templates = Depends(get_templates),
 ):
     health = store.list_insurer_health(container.stale_before())
-    state_exists = container.settings.bradesco_state_path.exists()
     rows = []
     for item in health:
+        manager = container.renewals.get(item.slug)
+        state_path = _state_path(container, item.slug)
+        state_exists = bool(state_path and state_path.exists())
         label, badge = _state(item)
-        if item.slug == "bradesco" and not state_exists:
+        if manager is not None and not state_exists:
             label, badge = "expirada", "danger"
-        rows.append({"health": item, "label": label, "badge": badge})
+        rows.append(
+            {
+                "health": item,
+                "label": label,
+                "badge": badge,
+                "manager": manager,
+                "renewal": manager.status() if manager is not None else None,
+                "auto_available": manager.auto_available() if manager is not None else False,
+                "state_exists": state_exists,
+                "state_path": state_path,
+                "manual_command": MANUAL_COMMANDS.get(item.slug, ""),
+                "manual_hint": MANUAL_HINTS.get(item.slug, ""),
+            }
+        )
 
     return templates.TemplateResponse(
         request=request,
@@ -53,12 +103,7 @@ def sessions(
             "request": request,
             "rows": rows,
             "expired": expired,
-            "bradesco_state_exists": state_exists,
-            "bradesco_state_path": container.settings.bradesco_state_path,
-            "renew_bradesco": RENEW_BRADESCO,
-            "renewal": container.renewal.status(),
             "renewal_enabled": container.settings.session_renewal_enabled,
-            "auto_available": container.renewal.auto_available(),
         },
     )
 
@@ -69,17 +114,16 @@ def _renewal_response(
     container: Container,
     slug: str,
 ):
-    if slug != "bradesco":
-        raise HTTPException(status_code=404, detail="Renovação não configurada")
+    manager = _manager(container, slug)
     return templates.TemplateResponse(
         request=request,
         name="partials/renewal_status.html",
         context={
             "request": request,
             "slug": slug,
-            "renewal": container.renewal.status(),
+            "renewal": manager.status(),
             "renewal_enabled": container.settings.session_renewal_enabled,
-            "auto_available": container.renewal.auto_available(),
+            "auto_available": manager.auto_available(),
         },
     )
 
@@ -91,9 +135,7 @@ def renew_session(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    if slug != "bradesco":
-        raise HTTPException(status_code=404, detail="Renovação não configurada")
-    container.renewal.start()
+    _manager(container, slug).start()
     return _renewal_response(request, templates, container, slug)
 
 
@@ -104,9 +146,7 @@ def auto_login_session(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    if slug != "bradesco":
-        raise HTTPException(status_code=404, detail="Login automático não configurado")
-    container.renewal.start(auto=True)
+    _manager(container, slug).start(auto=True)
     return _renewal_response(request, templates, container, slug)
 
 
@@ -115,9 +155,7 @@ def expire_session(
     slug: str,
     container: Container = Depends(get_container),
 ):
-    if slug != "bradesco":
-        raise HTTPException(status_code=404, detail="Sessão não configurada")
-    container.renewal.force_expire()
+    _manager(container, slug).force_expire()
     return RedirectResponse(url="/sessions?expired=1", status_code=303)
 
 
@@ -139,8 +177,7 @@ def renewal_watch_status(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    if slug != "bradesco":
-        raise HTTPException(status_code=404, detail="Renovação não configurada")
+    manager = _manager(container, slug)
     return templates.TemplateResponse(
         request=request,
         name="partials/renewal_watch_status.html",
@@ -148,7 +185,7 @@ def renewal_watch_status(
             "request": request,
             "slug": slug,
             "name": _portal_name(container, slug),
-            "renewal": container.renewal.status(),
+            "renewal": manager.status(),
             "mode": "plugins" if mode == "plugins" else "dashboard",
         },
     )

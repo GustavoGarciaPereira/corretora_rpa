@@ -11,9 +11,8 @@
 </div>
 
 <div class="flash warning">
-  A renovação automática está disponível apenas para portais com login
-  configurado (hoje, Bradesco). Se o portal exigir reCAPTCHA/MFA, a renovação
-  passa a ser manual.
+  A renovação automática está disponível para as seguradoras com login
+  configurado. Se o portal exigir reCAPTCHA/MFA, a renovação passa a ser manual.
 </div>
 
 {% if expired %}
@@ -42,12 +41,15 @@
       {% endif %}
     </div>
 
-    {% if item.slug == 'bradesco' %}
-    {% set slug = 'bradesco' %}
+    {% if row.manager %}
+    {% set slug = item.slug %}
+    {% set renewal = row.renewal %}
+    {% set auto_available = row.auto_available %}
     {% include "partials/renewal_status.html" %}
-    {% if bradesco_state_exists and renewal.status != 'running' %}
-    <form method="post" action="/sessions/bradesco/expire"
-          onsubmit="return confirm('Remover a conexão salva do Bradesco?');">
+
+    {% if row.state_exists and renewal.status != 'running' %}
+    <form method="post" action="/sessions/{{ item.slug }}/expire"
+          onsubmit="return confirm('Remover a conexão salva de {{ item.name }}?');">
       <button class="btn danger" type="submit">
         Forçar expiração da conexão
       </button>
@@ -56,23 +58,20 @@
       Remove o <code>state.json</code> local para testar a renovação.
     </span>
     {% endif %}
+
     <details class="advanced">
       <summary class="small muted">Avançado (estado da conexão e comando manual)</summary>
       <div class="session-box">
         <div>
           Conexão salva:
-          <strong>{{ 'encontrada' if bradesco_state_exists else 'não encontrada' }}</strong>
+          <strong>{{ 'encontrada' if row.state_exists else 'não encontrada' }}</strong>
         </div>
-        <code>{{ bradesco_state_path }}</code>
+        <code>{{ row.state_path }}</code>
       </div>
       <details>
         <summary class="small muted">Comando manual (fallback)</summary>
-        <pre class="command">{{ renew_bradesco }}</pre>
-        <p class="muted small">
-          Faça o login manual, navegue até AUTO/Propostas Pendentes e clique em
-          Resume no Playwright Inspector. Depois copie o novo
-          <code>state.json</code> para o caminho acima.
-        </p>
+        <pre class="command">{{ row.manual_command }}</pre>
+        <p class="muted small">{{ row.manual_hint }}</p>
       </details>
     </details>
     {% else %}

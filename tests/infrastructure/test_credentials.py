@@ -7,6 +7,8 @@ from corretor.infrastructure.config import Settings
 from corretor.infrastructure.credentials import (
     CredentialsError,
     credentials_available,
+    credentials_available_allianz,
+    resolve_allianz_credentials,
     resolve_bradesco_credentials,
 )
 
@@ -47,3 +49,27 @@ def test_env_incompleto_falha() -> None:
     with pytest.raises(CredentialsError):
         resolve_bradesco_credentials(settings)
     assert credentials_available(settings) is False
+
+
+def test_resolve_credenciais_allianz_por_env() -> None:
+    settings = Settings(
+        allianz_credential_source="env",
+        allianz_login="corretor.teste",
+        allianz_login_password=SecretStr("segredo"),
+    )
+    credentials = resolve_allianz_credentials(settings)
+    assert credentials.login == "corretor.teste"
+    assert credentials.user == "corretor.teste"
+    assert credentials.password == "segredo"
+    assert credentials_available_allianz(settings) is True
+
+
+def test_allianz_env_incompleto_falha() -> None:
+    settings = Settings(
+        allianz_credential_source="env",
+        allianz_login="",
+        allianz_login_password=None,
+    )
+    with pytest.raises(CredentialsError):
+        resolve_allianz_credentials(settings)
+    assert credentials_available_allianz(settings) is False
