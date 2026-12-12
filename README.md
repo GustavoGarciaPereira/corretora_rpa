@@ -200,14 +200,29 @@ uv run python -m corretor.cli credentials set bradesco
 ```
 
 O comando pede o CNPJ/login da corretora (primeira página), o CPF do usuário
-(segunda página) e a senha (sem eco), gravando no **keyring** do sistema, nunca
-no `.env` ou no banco. O backend tenta preencher as duas etapas em background e,
-se conseguir, salva o `state.json` automaticamente.
+(segunda página) e a senha (sem eco), gravando no **keyring** do sistema. O
+backend tenta preencher as duas etapas em background e, se conseguir, salva o
+`state.json` automaticamente. O caminho recomendado é o keyring; a fonte `env`
+existe para injeção via Vault e, em ambiente local, pode ler um `.env`
+gitignored com permissão `600`. Nunca commite o `.env`.
 
 Na fonte `env`, a primeira página usa **`BRADESCO_LOGIN`** (CNPJ/login da
 corretora) e a segunda usa **`BRADESCO_LOGIN_USER`** (CPF do usuário).
 `BRADESCO_LOGIN_PASSWORD` é a senha. Se uma das identificações faltar, a outra
-é usada como fallback.
+é usada como fallback. O worker normaliza CNPJ/CPF para dígitos, fecha o banner
+de cookies por texto e espera a transição para a tela de CPF/senha.
+
+Para acompanhar o navegador e permitir que você conclua o login se o fluxo
+automático parar, use:
+
+```env
+BRADESCO_AUTO_LOGIN_HEADLESS=false
+BRADESCO_AUTO_LOGIN_MANUAL_FALLBACK_S=300
+```
+
+O navegador fica aberto pelo tempo configurado; se a área logada aparecer, o
+`state.json` é salvo automaticamente. Isso exige `DISPLAY` (máquina do operador
+ou Xvfb/noVNC).
 
 A página `/sessions` também tem **Forçar expiração da sessão**: ela remove o
 `state.json` local para testar o fluxo de renovação sem esperar o portal expirar.

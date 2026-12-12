@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
 """Tentativa de login automático no portal do Bradesco.
 
-Usa credenciais do keyring/Vault (nunca argumentos de linha de comando).
-Se o portal exigir reCAPTCHA/MFA, encerra com status `captcha` e não tenta
-contornar. O login manual continua disponível em `/sessions`.
+Usa credenciais do keyring/Vault ou de variáveis de ambiente injetadas no
+processo (nunca argumentos de linha de comando). Se o portal exigir
+reCAPTCHA/MFA, não contorna. Com fallback manual habilitado, mantém o navegador
+aberto para o operador concluir o login e salva o `state.json` ao final.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
+import re
+import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-from corretor.infrastructure.bradesco_login import is_logged_in_page
+from corretor.infrastructure.bradesco_login import digits_only, is_logged_in_page
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.credentials import (
     CredentialsError,
     resolve_bradesco_credentials,
 )
+
+MANUAL_ATTEMPTS = 3
 
 
 def write_result(
@@ -68,8 +74,135 @@ async def _credential_error(page) -> bool:
     return any(term in text for term in ("inválid", "incorret", "não confere", "não encontrad"))
 
 
+async def _dismiss_cookies(page) -> bool:
+    for name in ("Rejeitar cookies não necessários", "Aceitar cookies"):
+        button = page.get_by_role("button", name=name, exact=True)
+        if await button.count() and await button.first.is_visible():
+            await button.first.click()
+            await page.wait_for_timeout(300)
+            return True
+        text_button = page.get_by_text(name, exact=True)
+        if await text_button.count() and await text_button.first.is_visible():
+            await text_button.first.click()
+            await page.wait_for_timeout(300)
+            return True
+    for selector in ("#adopt-reject-all-button", "#onetrust-reject-all-handler"):
+        button = page.locator(selector)
+        if await button.count() and await button.first.is_visible():
+            await button.first.click()
+            await page.wait_for_timeout(300)
+            return True
+    return False
+
+
+async def _ensure_corretor_profile(page) -> None:
+    try:
+        if not await page.locator("#corretor-login").is_checked():
+            await page.locator(".tag_Home_Login_Corretor").click()
+    except Exception:  # noqa: BLE001 - o perfil já pode estar selecionado
+        pass
+
+
+async def _fill_initial(page, login: str, on_stage=None) -> bool:
+    if on_stage:
+        on_stage("localizando campo CPF/CNPJ")
+    field = page.locator("#CpfCnpjTelaInicial")
+    if not await field.count():
+        field = page.get_by_placeholder("Digite aqui seu CPF ou CNPJ")
+    if not await field.count():
+        return False
+    await field.first.wait_for(state="visible", timeout=30_000)
+    if on_stage:
+        on_stage("clicando no campo CPF/CNPJ")
+    await field.first.click()
+    await field.first.fill("")
+    if on_stage:
+        on_stage("digitando CPF/CNPJ")
+    await field.first.press_sequentially(login, delay=40)
+    await page.wait_for_timeout(250)
+
+    value = (await field.first.input_value()).strip()
+    if not digits_only(value):
+        await field.first.fill(login)
+        await field.first.dispatch_event("input")
+        await field.first.dispatch_event("change")
+        await page.wait_for_timeout(250)
+        value = (await field.first.input_value()).strip()
+    if not digits_only(value):
+        return False
+
+    button = page.locator("#tag_Home_Login-Continuar")
+    if not await button.count():
+        button = page.get_by_role("button", name="Continuar", exact=True)
+    if not await button.count():
+        return False
+    if on_stage:
+        on_stage("clicando em Continuar")
+    await button.first.click()
+    # A página de CNPJ navega para o IdP (CPF/senha). Esperar a transição
+    # evita que o loop reabra o formulário inicial enquanto ele ainda está
+    # no DOM, mas invisível.
+    try:
+        await page.wait_for_url(
+            re.compile(r"https://login\.bradescoseguros\.com\.br/"),
+            timeout=20_000,
+        )
+    except Exception:  # noqa: BLE001 - fluxo pode ser inline
+        with contextlib.suppress(Exception):
+            await page.wait_for_selector(
+                "#input_senha, #senha",
+                state="visible",
+                timeout=20_000,
+            )
+    return True
+
+
+async def _fill_password(page, user: str, password: str, on_stage=None) -> bool:
+    if on_stage:
+        on_stage("localizando campo de CPF")
+    cpf = page.locator("#input_cpf_cnpj")
+    if not await cpf.count():
+        cpf = page.get_by_label("CPF", exact=False)
+    if not await cpf.count():
+        return False
+
+    password_field = page.locator("#input_senha")
+    if not await password_field.count():
+        password_field = page.get_by_label("Senha", exact=False)
+    if not await password_field.count():
+        return False
+
+    if on_stage:
+        on_stage("preenchendo CPF e senha")
+    await cpf.first.fill(user)
+    await password_field.first.fill(password)
+    button = page.locator("#loginButton2")
+    if not await button.count():
+        button = page.get_by_role("button", name="Entrar", exact=True)
+    if not await button.count():
+        return False
+    if on_stage:
+        on_stage("clicando em Entrar")
+    await button.first.click()
+    return True
+
+
+async def _fill_first_page_password(page, password: str) -> bool:
+    field = page.locator("#senha")
+    if not await field.count():
+        return False
+    await field.first.fill(password)
+    button = page.locator("#tag_Home_Login-entrar")
+    if not await button.count():
+        button = page.get_by_role("button", name="Entrar", exact=True)
+    if not await button.count():
+        return False
+    await button.first.click()
+    return True
+
+
 async def _login_step(page) -> str | None:
-    if await is_logged_in_page(page):
+    if await is_logged_in_page(page, stabilization_ms=500):
         return "success"
     if await _captcha_visible(page):
         return "captcha"
@@ -79,6 +212,10 @@ async def _login_step(page) -> str | None:
         return "password"
     if await _visible(page, "#senha"):
         return "first_page_password"
+    if await _visible(page, "#CpfCnpjTelaInicial"):
+        return "initial"
+    if await page.get_by_placeholder("Digite aqui seu CPF ou CNPJ").count():
+        return "initial"
     return None
 
 
@@ -126,6 +263,26 @@ async def _unexpected_state(
     return 5
 
 
+async def _save_success(
+    page,
+    context,
+    state_path: Path,
+    result_path: Path,
+    started_at: datetime,
+) -> int:
+    temporary = state_path.with_suffix(state_path.suffix + ".tmp")
+    await context.storage_state(path=str(temporary))
+    os.replace(temporary, state_path)
+    _clear_screenshot(result_path)
+    write_result(
+        result_path,
+        "success",
+        "login automático concluído; sessão salva",
+        started_at,
+    )
+    return 0
+
+
 async def auto_login(args: argparse.Namespace) -> int:
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
@@ -140,7 +297,23 @@ async def auto_login(args: argparse.Namespace) -> int:
         write_result(result_path, "credentials", str(exc), started_at)
         return 2
 
+    login = digits_only(credentials.login) or credentials.login
+    user = digits_only(credentials.user) or credentials.user
+
+    manual_fallback_s = max(0, int(settings.bradesco_auto_login_manual_fallback_s))
     headless = settings.bradesco_auto_login_headless
+    if manual_fallback_s > 0:
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+            write_result(
+                result_path,
+                "error",
+                "fallback manual requer DISPLAY; use a máquina do operador ou Xvfb/noVNC",
+                started_at,
+            )
+            return 2
+        # O fallback só faz sentido com navegador visível.
+        headless = False
+
     try:
         async with async_playwright() as playwright:
             try:
@@ -157,69 +330,62 @@ async def auto_login(args: argparse.Namespace) -> int:
                 context_kwargs["storage_state"] = str(state_path)
             context = await browser.new_context(**context_kwargs)
             page = await context.new_page()
+            stage = "abrindo o portal"
             try:
                 await page.goto(args.url, wait_until="domcontentloaded", timeout=60_000)
-                await page.wait_for_timeout(1500)
+                stage = "fechando o banner de cookies"
+                await _dismiss_cookies(page)
+                stage = "selecionando o perfil de corretor"
+                await _ensure_corretor_profile(page)
+                stage = "aguardando a tela de login"
 
-                reject = page.locator("#adopt-reject-all-button")
-                if await reject.count() and await reject.is_visible():
-                    await reject.click()
-                    await page.wait_for_timeout(500)
-
-                # Corretor é o perfil padrão; garante a seleção se necessário.
-                try:
-                    if not await page.locator("#corretor-login").is_checked():
-                        await page.locator(".tag_Home_Login_Corretor").click()
-                except Exception:  # noqa: BLE001
-                    pass
-
-                # Primeira página: CNPJ/login da corretora.
-                try:
-                    await page.wait_for_selector(
-                        "#CpfCnpjTelaInicial", state="visible", timeout=30_000
-                    )
-                except Exception:  # noqa: BLE001 - layout inesperado
+                step = await _wait_for_login_step(page, timeout=30)
+                if step is None:
                     return await _unexpected_state(
                         page, result_path, started_at, "na página inicial"
                     )
-                await page.fill("#CpfCnpjTelaInicial", credentials.login)
-                continue_button = page.locator("#tag_Home_Login-Continuar")
-                try:
-                    await continue_button.wait_for(state="visible", timeout=10_000)
-                    await continue_button.click()
-                except Exception:  # noqa: BLE001 - layout inesperado
-                    return await _unexpected_state(
-                        page, result_path, started_at, "antes de continuar (CNPJ)"
-                    )
 
                 deadline = time.monotonic() + args.timeout
-                step = await _wait_for_login_step(page, timeout=15)
-                if step is None:
-                    return await _unexpected_state(page, result_path, started_at, "após o CNPJ")
+                manual_deadline: float | None = None
+                attempts = {"initial": 0, "password": 0, "first_page_password": 0}
 
-                submitted_password = False
-                submitted_cpf = False
+                def set_stage(value: str) -> None:
+                    nonlocal stage
+                    stage = value
+
+                async def start_manual(reason: str) -> float | None:
+                    if manual_fallback_s <= 0:
+                        return None
+                    write_result(
+                        result_path,
+                        "running",
+                        f"{reason}; conclua o login no navegador",
+                        started_at,
+                    )
+                    return time.monotonic() + manual_fallback_s
+
+                async def fail_manual_or(reason: str, status: str, message: str) -> int | None:
+                    nonlocal manual_deadline
+                    manual_deadline = await start_manual(reason)
+                    if manual_deadline is not None:
+                        return None
+                    write_result(result_path, status, message, started_at)
+                    return 5
+
                 while time.monotonic() < deadline:
                     if step == "success":
-                        temporary = state_path.with_suffix(state_path.suffix + ".tmp")
-                        await context.storage_state(path=str(temporary))
-                        os.replace(temporary, state_path)
-                        _clear_screenshot(result_path)
-                        write_result(
-                            result_path,
-                            "success",
-                            "login automático concluído; sessão salva",
-                            started_at,
+                        return await _save_success(
+                            page, context, state_path, result_path, started_at
                         )
-                        return 0
                     if step == "captcha":
-                        write_result(
-                            result_path,
+                        failed = await fail_manual_or(
+                            "captcha/MFA detectado",
                             "captcha",
                             "o portal exigiu captcha/MFA; renove manualmente",
-                            started_at,
                         )
-                        return 3
+                        if failed is not None:
+                            return failed
+                        break
                     if step == "credentials":
                         write_result(
                             result_path,
@@ -228,51 +394,106 @@ async def auto_login(args: argparse.Namespace) -> int:
                             started_at,
                         )
                         return 4
-
-                    # Segunda página: CPF do usuário + senha.
-                    if step == "password" and not submitted_cpf:
-                        try:
-                            await page.fill("#input_cpf_cnpj", credentials.user, timeout=5_000)
-                            await page.fill("#input_senha", credentials.password, timeout=5_000)
-                            await page.click("#loginButton2", timeout=5_000)
-                        except Exception:  # noqa: BLE001 - layout inesperado
-                            return await _unexpected_state(
-                                page,
-                                result_path,
-                                started_at,
-                                "ao preencher CPF/senha",
+                    if step == "initial":
+                        attempts["initial"] += 1
+                        if attempts["initial"] > MANUAL_ATTEMPTS:
+                            failed = await fail_manual_or(
+                                "não foi possível avançar da tela de CPF/CNPJ",
+                                "error",
+                                "não foi possível avançar da tela de CPF/CNPJ",
                             )
-                        submitted_cpf = True
-                        await page.wait_for_timeout(1000)
-                        step = await _login_step(page)
+                            if failed is not None:
+                                return failed
+                            break
+                        stage = "preenchendo CPF/CNPJ"
+                        if not await _fill_initial(page, login, set_stage):
+                            write_result(
+                                result_path,
+                                "error",
+                                "campo CPF/CNPJ não encontrado ou não preenchido",
+                                started_at,
+                            )
+                            return 5
+                        stage = "aguardando a próxima tela"
+                        step = await _wait_for_login_step(page, timeout=15)
+                        continue
+                    if step == "password":
+                        attempts["password"] += 1
+                        if attempts["password"] > MANUAL_ATTEMPTS:
+                            failed = await fail_manual_or(
+                                "não foi possível avançar da tela de senha",
+                                "error",
+                                "não foi possível avançar da tela de senha",
+                            )
+                            if failed is not None:
+                                return failed
+                            break
+                        stage = "preenchendo CPF e senha"
+                        if not await _fill_password(page, user, credentials.password, set_stage):
+                            write_result(
+                                result_path,
+                                "error",
+                                "campos de CPF/senha não encontrados",
+                                started_at,
+                            )
+                            return 5
+                        step = await _wait_for_login_step(page, timeout=15)
+                        continue
+                    if step == "first_page_password":
+                        attempts["first_page_password"] += 1
+                        if attempts["first_page_password"] > MANUAL_ATTEMPTS:
+                            failed = await fail_manual_or(
+                                "não foi possível avançar da tela de senha",
+                                "error",
+                                "não foi possível avançar da tela de senha",
+                            )
+                            if failed is not None:
+                                return failed
+                            break
+                        stage = "preenchendo a senha"
+                        if not await _fill_first_page_password(page, credentials.password):
+                            write_result(
+                                result_path,
+                                "error",
+                                "campo de senha não encontrado",
+                                started_at,
+                            )
+                            return 5
+                        step = await _wait_for_login_step(page, timeout=15)
                         continue
 
-                    # Alguns perfis pedem a senha ainda na primeira página.
-                    if step == "first_page_password" and not submitted_password:
-                        try:
-                            await page.fill("#senha", credentials.password, timeout=5_000)
-                            await page.click("#tag_Home_Login-entrar", timeout=5_000)
-                        except Exception:  # noqa: BLE001 - layout inesperado
-                            return await _unexpected_state(
-                                page,
-                                result_path,
-                                started_at,
-                                "ao preencher a senha",
-                            )
-                        submitted_password = True
-                        await page.wait_for_timeout(1000)
-                        step = await _login_step(page)
-                        continue
-
+                    stage = "aguardando a próxima tela"
                     await page.wait_for_timeout(1000)
                     step = await _login_step(page)
 
+                if manual_deadline is None and manual_fallback_s > 0:
+                    manual_deadline = await start_manual("login automático não reconheceu a tela")
+
+                if manual_deadline is not None:
+                    stage = "aguardando a conclusão manual"
+                    while time.monotonic() < manual_deadline:
+                        step = await _login_step(page)
+                        if step == "success":
+                            return await _save_success(
+                                page, context, state_path, result_path, started_at
+                            )
+                        await page.wait_for_timeout(1000)
+
                 screenshot = await _capture_screenshot(page, result_path)
                 message = "tempo esgotado aguardando o login automático"
+                if manual_deadline is not None:
+                    message = "tempo esgotado aguardando a conclusão manual"
                 if screenshot:
                     message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)
                 return 5
+            except Exception as exc:  # noqa: BLE001
+                screenshot = await _capture_screenshot(page, result_path)
+                message = f"falha no login automático em {stage} ({exc.__class__.__name__})"
+                if screenshot:
+                    message += f"; screenshot: {screenshot}"
+                write_result(result_path, "error", message, started_at)
+                return 1
             finally:
                 await context.close()
                 await browser.close()

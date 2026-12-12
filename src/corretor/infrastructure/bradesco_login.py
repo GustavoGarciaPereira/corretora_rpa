@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlparse
+
+
+def digits_only(value: str) -> str:
+    return re.sub(r"\D", "", value or "")
 
 
 def is_logged_in_url(url: str) -> bool:

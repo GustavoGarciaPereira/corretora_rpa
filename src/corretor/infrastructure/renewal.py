@@ -175,7 +175,11 @@ class SessionRenewalManager:
         # Continuar antes de iniciar o loop de login; o buffer evita declarar
         # timeout enquanto o navegador ainda está trabalhando.
         deadline = time.monotonic() + (
-            timeout if timeout is not None else self.settings.bradesco_auto_login_timeout_s + 60
+            timeout
+            if timeout is not None
+            else self.settings.bradesco_auto_login_timeout_s
+            + self.settings.bradesco_auto_login_manual_fallback_s
+            + 60
         )
         while time.monotonic() < deadline:
             status = self.status()
@@ -213,10 +217,13 @@ class SessionRenewalManager:
                         "(corretor credentials set bradesco)",
                     )
                 script = "auto_login_bradesco.py"
-                message = (
-                    "tentando login automático em background; se houver captcha/MFA, "
-                    "renove manualmente"
-                )
+                if self.settings.bradesco_auto_login_manual_fallback_s > 0:
+                    message = "tentando login automático; se precisar, conclua o login no navegador"
+                else:
+                    message = (
+                        "tentando login automático em background; se houver captcha/MFA, "
+                        "renove manualmente"
+                    )
             else:
                 script = "renew_bradesco.py"
                 message = "abrindo navegador; faça o login manual no portal"

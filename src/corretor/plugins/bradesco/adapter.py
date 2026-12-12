@@ -413,28 +413,41 @@ class BradescoAdapter:
             self._dismiss_password_modal_all(context)
             self._ensure_outras_consultas_tab(frame)
             self._dismiss_password_modal_all(context)
-            try:
-                frame.select_option("#id-tipo-consulta", "6")
-            except Exception as exc:
-                raise AdapterError(
-                    "opção 'Prestações Pendentes' não encontrada na Consulta Expressa"
-                ) from exc
-
-            try:
-                frame.wait_for_selector(
-                    "input[value='Consultar em tela']",
-                    timeout=self.timeout_ms,
-                )
-                frame.wait_for_function(
-                    "() => typeof submeterOutrasConsultas === 'function'",
-                    timeout=self.timeout_ms,
-                )
-            except Exception as exc:
-                if self._frame_is_login(frame):
-                    raise AdapterSessionExpired(
-                        "sessão do Bradesco expirada; refaça o login manual"
-                    ) from exc
-                raise AdapterError("filtro de prestações pendentes não carregou") from exc
+            filter_ready = False
+            last_error: Exception | None = None
+            for attempt in range(3):
+                self._dismiss_password_modal_all(context)
+                try:
+                    frame.select_option("#id-tipo-consulta", "6")
+                except Exception as exc:
+                    last_error = exc
+                try:
+                    frame.wait_for_selector(
+                        "input[value='Consultar em tela']",
+                        timeout=min(self.timeout_ms, 20_000),
+                    )
+                    frame.wait_for_function(
+                        "() => typeof submeterOutrasConsultas === 'function'",
+                        timeout=min(self.timeout_ms, 20_000),
+                    )
+                    filter_ready = True
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    if self._frame_is_login(frame):
+                        raise AdapterSessionExpired(
+                            "sessão do Bradesco expirada; refaça o login manual"
+                        ) from exc
+                    if attempt < 2:
+                        logger.warning(
+                            "filtro de prestações pendentes não carregou; "
+                            "tentando novamente (%s/3)",
+                            attempt + 1,
+                        )
+                        self._ensure_outras_consultas_tab(frame)
+                        frame.wait_for_timeout(1000)
+            if not filter_ready:
+                raise AdapterError("filtro de prestações pendentes não carregou") from last_error
 
             try:
                 frame.evaluate(

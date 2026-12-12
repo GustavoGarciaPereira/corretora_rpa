@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from corretor.infrastructure.bradesco_login import is_logged_in_url
+from corretor.infrastructure.bradesco_login import digits_only, is_logged_in_url
+
+
+def test_normaliza_cnpj_e_cpf_para_digitos() -> None:
+    assert digits_only("12.345.678/0001-90") == "12345678000190"
+    assert digits_only("123.456.789-01") == "12345678901"
+    assert digits_only("") == ""
 
 
 def test_url_de_login_com_target_arealogada_nao_e_sucesso() -> None:

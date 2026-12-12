@@ -330,19 +330,27 @@ trata esse caminho. A sessão só é salva quando o path da URL contém
   `BRADESCO_CREDENTIAL_SOURCE=env` com `BRADESCO_LOGIN` (CNPJ da primeira
   página), `BRADESCO_LOGIN_USER` (CPF da segunda página) e
   `BRADESCO_LOGIN_PASSWORD` injetados por Vault.
+- O worker normaliza CNPJ/CPF para dígitos antes de preencher, fecha o banner
+  de cookies por texto e espera a transição do CNPJ para a página de CPF/senha
+  em `login.bradescoseguros.com.br` antes de decidir o próximo passo. Sem essa
+  espera, o formulário inicial ainda no DOM podia ser confundido com a tela
+  seguinte.
 - Se o portal exigir reCAPTCHA/MFA, o worker retorna `captcha` e **não
   contorna**; a UI oferece a renovação manual.
-- **Fail-fast:** depois do CNPJ, o worker espera no máximo ~15s pela segunda
+- Com `BRADESCO_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, se o fluxo automático não
+  avançar, o worker mantém o navegador visível aberto pelo tempo configurado
+  para o operador concluir o login; se a área logada aparecer, salva o
+  `state.json`. Isso exige `DISPLAY` e força o modo visível.
+- **Fail-fast:** depois do CNPJ, o worker espera a transição para a segunda
   página, por captcha ou por erro de credencial. Se nada esperado aparecer,
   grava `error` com URL, título e screenshot (`data/sessions/bradesco-renewal.png`),
   em vez de aguardar o timeout inteiro. O screenshot pode conter CNPJ/CPF
   preenchidos; fica local, fora do Git, e deve seguir a retenção de evidências.
 - A coleta automática e o “Coletar agora” também tentam renovar sozinhos
   quando a sessão expira (`NEEDS_ATTENTION`) e repetem a coleta após sucesso.
-  No `POST /collect` a resposta **não espera** a renovação: o painel mostra
-  “Renovando conexão…”, consulta `/renewal/bradesco/status` a cada 2s e, ao
-  concluir, repete a coleta automaticamente. O botão por seguradora segue o
-  mesmo fluxo.
+  O job de coleta roda em background: o painel mostra o progresso e faz polling
+  de `/collection/status/{job_id}`; ao concluir, atualiza o dashboard. O botão
+  por seguradora segue o mesmo fluxo.
 - **Lock e cooldown:** apenas um worker de renovação roda por vez. Após uma
   falha (`error`, `captcha`, `credentials`), novas tentativas automáticas ficam
   bloqueadas por `BRADESCO_AUTO_LOGIN_COOLDOWN_S` (padrão 300s); a renovação

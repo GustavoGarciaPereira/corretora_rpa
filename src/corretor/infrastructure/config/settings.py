@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     bradesco_login_password: SecretStr | None = None
     bradesco_auto_login_headless: bool = True
     bradesco_auto_login_timeout_s: int = 120
+    bradesco_auto_login_manual_fallback_s: int = 0
     bradesco_auto_login_cooldown_s: int = 300
     bradesco_endpoint: str = (
         "https://wwwn.bradescoseguros.com.br/pnegocios/wps/"
@@ -100,6 +101,18 @@ class Settings(BaseSettings):
     allianz_headless: bool = False
     allianz_timeout_ms: int = 60_000
     allianz_max_pages: int = Field(default=50, ge=1, le=500)
+
+    allianz_login_url: str = "https://www.allianznet.com.br/ngx-azb-epac/public/home"
+    allianz_credential_source: str = "keyring"  # keyring | env
+    allianz_keyring_service: str = "corretor-rpa"
+    allianz_keyring_username: str = "allianz-login"
+    allianz_login: str = ""
+    allianz_login_password: SecretStr | None = None
+    allianz_auto_login_enabled: bool = False
+    allianz_auto_login_headless: bool = True
+    allianz_auto_login_timeout_s: int = 120
+    allianz_auto_login_manual_fallback_s: int = 0
+    allianz_auto_login_cooldown_s: int = 300
 
     @property
     def plugin_path_list(self) -> list[Path]:
