@@ -66,6 +66,20 @@ def test_start_auto_abre_worker(tmp_path, monkeypatch) -> None:
     assert len(spawned) == 1
 
 
+def test_start_manual_orienta_menu_da_spa(tmp_path, monkeypatch) -> None:
+    manager = AllianzRenewalManager(settings(tmp_path))
+
+    def fake_popen(*args, **kwargs):
+        return FakeProcess(pid=20_100)
+
+    monkeypatch.setattr(allianz_module.subprocess, "Popen", fake_popen)
+
+    status = manager.start()
+
+    assert status.status == "running"
+    assert "Gestão → Financeiro → Gestão de Parcelas" in status.message
+
+
 def test_forcar_expiracao_allianz(tmp_path) -> None:
     manager = AllianzRenewalManager(settings(tmp_path))
     manager.settings.allianz_state_path.write_text("{}", encoding="utf-8")

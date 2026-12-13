@@ -34,6 +34,36 @@
   (`1211 - Automóvel`), **3 apólices** e **3 parcelas**; a soma do CSV confere
   com os totais da tela.
 
+## Entrada no legado exige handshake de checksum
+
+O app `drbl13` **não aceita deep link** direto depois de um login novo. A SPA
+nova faz um handshake antes de abrir o legado:
+
+```text
+GET  /rws-bff-azb-epac/api/private/checksum?url=<url-do-app>
+POST /drbl13/SEAServlet?...&checksum=...&timestamp=...&uid=...&token=...
+GET  /idp/ (SSO)
+GET  /drbl13/main/control.do?...
+```
+
+O caminho de menu da SPA é **Gestão → Financeiro → Gestão de Parcelas**
+(`GESTION_PARCELAS_04_BR`). Depois do handshake, a tela legada
+**Parcelas Inadimplentes** carrega no iframe `appArea`, já na visão
+**Resultado - Totais**.
+
+Sem esse handshake, o webdesk responde:
+
+```text
+/drwd00/SEATemplates/errServlet.jsp?err=error.checksum.validation
+"Erro de validação de dados"
+```
+
+Regra: **nunca** abrir `/drbl13/avencer/control.do` ou
+`/drbl13/main/control.do` por `goto` direto. O `state.json` só é válido para
+coleta quando foi salvo depois que a tabela legada apareceu; um estado salvo
+apenas após o login da SPA não tem os `JSESSIONID` de `/drbl13` e `/drwd00` e
+será rejeitado pelo checksum.
+
 ## Fonte principal: CSV do `GerarArquivoServlet`
 
 O botão **Gerar Planilha** abre:
@@ -152,17 +182,29 @@ sem janela.
 
 ## Sessão e renovação
 
-- O `state.json` do Playwright é suficiente para reutilizar a sessão.
+- O `state.json` do Playwright é suficiente para reutilizar a sessão **desde
+  que tenha sido capturado com a tela legada aberta** (cookies `JSESSIONID`
+  de `/drbl13` e `/drwd00`). Ele não deve ser gerado apenas após o login da SPA.
 - **Login automático:** `tools/auto_login_allianz.py` usa
   `ALLIANZ_LOGIN`/`ALLIANZ_LOGIN_PASSWORD` (env) ou o keyring. A tela tem
   `input[name='username']`, `input[name='password']` e **Iniciar sessão**.
-  Depois do login, o worker abre a tela legada
-  (`ALLIANZ_LEGACY_URL`/`table#tableResult`) e só então salva o `state.json`.
-  Com `ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, mantém o navegador visível
-  aberto para conclusão manual.
+  Depois do login, o worker obtém o checksum no BFF da própria SPA
+  (`/api/private/checksum`) e replica o formulário `SEAServlet` no iframe
+  `appArea`, usando o token e o `agente7` da sessão; em seguida abre
+  `Parcelas Inadimplentes` e só então salva o `state.json`. O caminho manual
+  equivalente é **Gestão → Financeiro → Gestão de Parcelas**. Com
+  `ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, mantém o navegador visível aberto
+  para conclusão manual; sem o fallback, falha com instrução explícita se o
+  handshake não puder ser usado.
 - **Renovação manual:** o botão **Renovar manualmente** em `/sessions` usa
   `tools/renew_allianz.py`, que não exige credenciais no `.env`: o operador faz
-  o login no navegador e o estado é salvo quando a tela legada carregar.
+  o login no navegador e o worker tenta o mesmo handshake de checksum
+  automaticamente. Se precisar, o operador pode abrir
+  **Gestão → Financeiro → Gestão de Parcelas** manualmente; o worker nunca faz
+  deep link e espera `table#tableResult` no iframe.
+- **Sem estado parcial:** o `state.json` só é salvo depois que a tela legada
+  carrega. Se a janela fechar antes, nenhum estado é publicado; a conexão
+  continua “expirada” e o operador refaz o login.
 - Para gerar a sessão pela descoberta assistida, o comando antigo continua
   válido:
 
@@ -174,8 +216,9 @@ uv run python tools/discover_portal.py \
 cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
 ```
 
-  Faça o login, entre em **Parcelas Inadimplentes** e pressione ENTER na
-  captura; o `state.json` gerado contém o `JSESSIONID` do app legado.
+  Faça o login e abra **Gestão → Financeiro → Gestão de Parcelas**; espere a
+  tela legada **Parcelas Inadimplentes** (visão de totais) carregar e pressione
+  ENTER. O `state.json` gerado contém os `JSESSIONID` de `/drbl13` e `/drwd00`.
 - O arquivo de sessão contém `JSESSIONID` e **nunca** deve ser commitado,
   copiado para docs ou logado.
 - A coleta automática deve levantar `AdapterSessionExpired` quando a resposta
@@ -198,8 +241,9 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
   de produção (ALL-01).
 - **Sessão curta:** o `JSESSIONID` expira; sem renovação automática, a coleta
   diária pode exigir intervenção.
-- **App legado:** `drbl13` é stateful e usa tokens de formulário
-  (`com.ats.webbeans.struts.*`); a navegação pode mudar entre sessões.
+- **App legado:** `drbl13` é stateful, usa tokens de formulário
+  (`com.ats.webbeans.struts.*`) e exige o handshake de checksum da SPA a cada
+  login novo; deep link direto recebe `error.checksum.validation`.
 - **`ramoBR`:** cada ramo pode ter um código diferente; ele vem da visão de
   totais. O adapter deve sempre ler os totais, nunca assumir `31`.
 - **`PREMIO_TOTAL`:** confirmar se é o valor efetivamente devido (juros,
@@ -259,6 +303,25 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
   auto-login depende das credenciais da Allianz no `.env` local ou keyring.
 - **Validação real concluída em 2026-12-10:** o adapter retornou 3 itens e a
   coleta no banco foi idempotente.
+
+### Correção do checksum (2026-12-13)
+
+- `tools/renew_allianz.py` e `tools/auto_login_allianz.py` não fazem mais
+  `goto` direto para o legado. A renovação obtém o checksum da SPA, replica o
+  formulário `SEAServlet` e abre `Parcelas Inadimplentes`; se o handshake
+  falhar, o operador pode abrir **Gestão → Financeiro → Gestão de Parcelas**
+  manualmente (ou o auto-login cai no fallback manual, quando configurado).
+- O worker detecta `errServlet.jsp?err=error.checksum.validation` e orienta o
+  menu em vez de repetir o deep link.
+- Quando o menu não está acessível, o worker replica o formulário da SPA:
+  obtém o checksum no BFF com o token da sessão e envia `SEAServlet` no iframe
+  `appArea`. O checksum é sempre emitido pelo portal; nada é forjado.
+- O `state.json` só é salvo depois de `table#tableResult` aparecer; não há
+  mais estado parcial com login ainda não validado.
+- O adapter diferencia sessão expirada de erro de checksum e orienta a
+  reconexão pelo menu.
+- Testes: `tests/infrastructure/test_allianz_login.py`, testes do manager e do
+  adapter cobrem a detecção do erro e a orientação do menu.
 
 ## Próximos passos
 

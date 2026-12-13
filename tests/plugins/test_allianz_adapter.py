@@ -287,6 +287,19 @@ def test_fetch_export_html_de_login_e_sessao_expirada() -> None:
         subject._fetch_export(context, "susep-teste", "corretor-teste", totals_row())
 
 
+def test_fetch_export_html_de_checksum_e_sessao_expirada() -> None:
+    subject = adapter()
+    context = FakeRequestContext(
+        FakeResponse(
+            content_type="text/html",
+            body="<html><body>Erro de validação de dados</body></html>".encode(),
+        )
+    )
+
+    with pytest.raises(AdapterSessionExpired, match="Gestão → Financeiro"):
+        subject._fetch_export(context, "susep-teste", "corretor-teste", totals_row())
+
+
 def test_fetch_export_html_inesperado_falha() -> None:
     subject = adapter()
     context = FakeRequestContext(
@@ -366,3 +379,28 @@ def test_reconhece_login_e_sessao_expirada_da_allianz() -> None:
             "Recibo Parcela Apólice",
         )
     )
+
+
+def test_reconhece_erro_de_checksum_e_orienta_menu() -> None:
+    subject = adapter()
+    page = FakeLoginPage(
+        "https://www.allianznet.com.br/drwd00/SEATemplates/"
+        "errServlet.jsp?err=error.checksum.validation",
+        "Gestão de erros",
+        "OCORREU O SEGUINTE ERRO: Erro de validação de dados",
+    )
+
+    assert subject._is_checksum_error(page) is True
+    assert subject._is_login_page(page) is True
+    assert "Gestão → Financeiro → Gestão de Parcelas" in str(subject._session_expired_error(page))
+
+
+def test_pagina_normal_nao_e_erro_de_checksum() -> None:
+    subject = adapter()
+    page = FakeLoginPage(
+        "https://www.allianznet.com.br/drbl13/avencer/control.do",
+        "Parcelas Inadimplentes",
+        "Recibo Parcela Apólice",
+    )
+
+    assert subject._is_checksum_error(page) is False

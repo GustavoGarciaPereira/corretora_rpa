@@ -15,6 +15,7 @@ def test_sessions_mostra_renovacao_manual_da_allianz(settings) -> None:
         assert "Allianz Seguros" in response.text
         assert "Renovar manualmente" in response.text
         assert "tools/discover_portal.py" in response.text
+        assert "Gestão → Financeiro → Gestão de Parcelas" in response.text
 
         status = client.get("/sessions/allianz/renew/status")
         assert status.status_code == 200

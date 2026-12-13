@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import os
 import sys
@@ -24,7 +23,10 @@ from playwright.async_api import async_playwright
 from corretor.infrastructure.allianz_login import (
     has_legacy_table,
     has_login_form,
-    wait_for_legacy_table,
+    is_allianz_checksum_error,
+    is_allianz_private_url,
+    open_allianz_legacy_app,
+    wait_for_private_area,
 )
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.credentials import (
@@ -112,14 +114,15 @@ async def _wait_login_done(page, timeout_s: float) -> bool:
     return False
 
 
-async def _try_legacy(page, legacy_url: str, timeout_s: float) -> bool:
-    if await has_legacy_table(page):
-        return True
-    try:
-        await page.goto(legacy_url, wait_until="domcontentloaded", timeout=int(timeout_s * 1000))
-    except Exception:  # noqa: BLE001
-        return False
-    return await wait_for_legacy_table(page, timeout_s)
+async def _wait_login_or_private(page, timeout_s: float) -> str:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if await has_login_form(page):
+            return "login"
+        if is_allianz_private_url(page.url):
+            return "private"
+        await page.wait_for_timeout(500)
+    return "unknown"
 
 
 async def auto_login(args: argparse.Namespace) -> int:
@@ -167,8 +170,16 @@ async def auto_login(args: argparse.Namespace) -> int:
             stage = "abrindo o portal"
             try:
                 await page.goto(args.url, wait_until="domcontentloaded", timeout=60_000)
-                state_saved = False
-                if await has_login_form(page):
+                stage = "aguardando a tela de login"
+                area = await _wait_login_or_private(page, args.timeout)
+                if area == "unknown":
+                    screenshot = await _capture_screenshot(page, result_path)
+                    message = "a tela de login ou a área privada da SPA não carregou"
+                    if screenshot:
+                        message += f"; screenshot: {screenshot}"
+                    write_result(result_path, "error", message, started_at)
+                    return 5
+                if area == "login":
                     stage = "preenchendo usuário e senha"
                     if not await _fill_login(page, credentials.login, credentials.password):
                         write_result(
@@ -187,26 +198,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                             started_at,
                         )
                         return 5
-                    # Salva cedo: se a janela fechar durante a validação, a
-                    # sessão de login não é perdida.
-                    await _save_state(context, state_path)
-                    state_saved = True
-                    write_result(
-                        result_path,
-                        "running",
-                        "login concluído; validando a tela legada",
-                        started_at,
-                    )
 
-                stage = "validando a tela de Parcelas Inadimplentes"
-                if await _try_legacy(page, settings.allianz_legacy_url, args.timeout):
-                    return await _save_success(context, state_path, result_path, started_at)
-
-                if manual_fallback_s <= 0:
+                stage = "aguardando a área privada da SPA"
+                if not await wait_for_private_area(page, args.timeout):
                     screenshot = await _capture_screenshot(page, result_path)
-                    message = "não foi possível carregar a tela de Parcelas Inadimplentes"
-                    if state_saved:
-                        message += "; o state.json foi salvo após o login"
+                    message = "login não concluiu; a área privada da SPA não carregou"
                     if screenshot:
                         message += f"; screenshot: {screenshot}"
                     write_result(result_path, "error", message, started_at)
@@ -215,27 +211,54 @@ async def auto_login(args: argparse.Namespace) -> int:
                 write_result(
                     result_path,
                     "running",
-                    "login automático não concluiu; conclua o login no navegador",
+                    "login concluído; abrindo a tela legada pelo handshake do portal",
                     started_at,
                 )
-                stage = "aguardando a conclusão manual"
+
+                stage = "abrindo a tela legada pelo handshake do portal"
+                if await open_allianz_legacy_app(page, timeout_s=args.timeout):
+                    return await _save_success(context, state_path, result_path, started_at)
+
+                if manual_fallback_s <= 0:
+                    screenshot = await _capture_screenshot(page, result_path)
+                    message = (
+                        "não foi possível abrir a tela legada pelo menu da SPA; "
+                        "use a renovação manual e abra Gestão → Financeiro → "
+                        "Gestão de Parcelas"
+                    )
+                    if screenshot:
+                        message += f"; screenshot: {screenshot}"
+                    write_result(result_path, "error", message, started_at)
+                    return 5
+
+                write_result(
+                    result_path,
+                    "running",
+                    "login concluído; abra Gestão → Financeiro → Gestão de Parcelas no navegador",
+                    started_at,
+                )
+                stage = "aguardando a abertura manual da tela legada"
                 deadline = time.monotonic() + manual_fallback_s
+                checksum_notice = False
                 while time.monotonic() < deadline:
                     if await has_legacy_table(page):
                         return await _save_success(context, state_path, result_path, started_at)
-                    if not await has_login_form(page):
-                        with contextlib.suppress(Exception):
-                            await page.goto(
-                                settings.allianz_legacy_url,
-                                wait_until="domcontentloaded",
-                                timeout=30_000,
-                            )
+                    if not checksum_notice and await is_allianz_checksum_error(page):
+                        checksum_notice = True
+                        write_result(
+                            result_path,
+                            "running",
+                            "a tela legada exige entrada pelo menu da SPA; "
+                            "abra Gestão → Financeiro → Gestão de Parcelas",
+                            started_at,
+                        )
                     await page.wait_for_timeout(2000)
 
                 screenshot = await _capture_screenshot(page, result_path)
-                message = "tempo esgotado aguardando a conclusão manual"
-                if state_saved:
-                    message += "; o state.json foi salvo após o login"
+                message = (
+                    "tempo esgotado aguardando a abertura de "
+                    "Gestão → Financeiro → Gestão de Parcelas"
+                )
                 if screenshot:
                     message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)

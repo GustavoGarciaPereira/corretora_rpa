@@ -602,12 +602,18 @@ publicamente sem autenticação.
 
 Allianz: o login automático lê `ALLIANZ_LOGIN`/`ALLIANZ_LOGIN_PASSWORD` (env)
 ou o keyring; a tela usa `input[name='username']`, `input[name='password']` e
-**Iniciar sessão**. Depois do login, o worker valida a tela legada
-(`table#tableResult`) e só então salva o `state.json`. Com
+**Iniciar sessão**. Depois do login, a entrada no legado exige o handshake de
+checksum da SPA: abra **Gestão → Financeiro → Gestão de Parcelas** (nunca
+`/drbl13/avencer/control.do` por deep link; sem o checksum o portal devolve
+`errServlet.jsp?err=error.checksum.validation`). O worker obtém o checksum no
+BFF da SPA, replica o formulário `SEAServlet` no iframe e espera
+`table#tableResult`; só então publica o `state.json`. Se a tela legada não
+carregar, o login é descartado e a conexão continua expirada. Com
 `ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S>0`, mantém o navegador visível aberto
-para conclusão manual. O botão **Renovar manualmente** em `/sessions` usa
-`tools/renew_allianz.py`, que não precisa de credenciais no `.env`: o operador
-faz o login no navegador e o estado é salvo quando a tela legada carrega.
+para conclusão manual; sem o fallback, falha com instrução explícita. O botão
+**Renovar manualmente** em `/sessions` usa `tools/renew_allianz.py`, que não
+precisa de credenciais no `.env`: o operador faz o login no navegador e abre o
+menu acima; o estado é salvo quando a tela legada carregar.
 
 ## 10. Convenções de código
 

@@ -22,9 +22,10 @@ from playwright.async_api import async_playwright
 from corretor.infrastructure.allianz_login import (
     has_legacy_table,
     has_login_form,
-    wait_for_legacy_table,
+    is_allianz_checksum_error,
+    is_allianz_private_url,
+    open_allianz_legacy_app,
 )
-from corretor.infrastructure.config import Settings
 
 
 def write_result(
@@ -80,7 +81,7 @@ async def renew(args: argparse.Namespace) -> int:
         )
         return 2
 
-    settings = Settings()
+    menu_hint = "Gestão → Financeiro → Gestão de Parcelas"
     try:
         async with async_playwright() as playwright:
             try:
@@ -96,7 +97,8 @@ async def renew(args: argparse.Namespace) -> int:
                 context_kwargs["storage_state"] = str(state_path)
             context = await browser.new_context(**context_kwargs)
             page = await context.new_page()
-            state_saved = False
+            checksum_notice = False
+            menu_attempted = False
             try:
                 await page.goto(args.url, wait_until="domcontentloaded", timeout=60_000)
                 deadline = time.monotonic() + args.timeout
@@ -107,8 +109,6 @@ async def renew(args: argparse.Namespace) -> int:
                         open_pages = [item for item in context.pages if not item.is_closed()]
                         if not open_pages:
                             message = "navegador foi fechado; tente novamente sem fechar a janela"
-                            if state_saved:
-                                message += "; o state.json foi salvo antes do fechamento"
                             write_result(result_path, "error", message, started_at)
                             return 1
                         page = open_pages[-1]
@@ -124,59 +124,44 @@ async def renew(args: argparse.Namespace) -> int:
                         return 0
                     if await has_login_form(page):
                         login_seen = True
-                    elif login_seen:
-                        if not state_saved:
-                            # Salva cedo: se a janela fechar na validação, a
-                            # sessão de login não é perdida.
-                            await _save_state(context, state_path)
-                            state_saved = True
-                            write_result(
-                                result_path,
-                                "running",
-                                "login concluído; validando a tela legada",
-                                started_at,
-                            )
+                    elif login_seen and not menu_attempted and is_allianz_private_url(page.url):
+                        # O login não é salvo ainda: o state.json só é
+                        # publicado depois que a tela legada carrega.
+                        menu_attempted = True
+                        write_result(
+                            result_path,
+                            "running",
+                            "login concluído; abrindo a tela legada automaticamente",
+                            started_at,
+                        )
                         with contextlib.suppress(Exception):
-                            await page.goto(
-                                settings.allianz_legacy_url,
-                                wait_until="domcontentloaded",
-                                timeout=30_000,
-                            )
-                        if await wait_for_legacy_table(page, 10):
-                            await _save_state(context, state_path)
-                            _clear_screenshot(result_path)
-                            write_result(
-                                result_path,
-                                "success",
-                                "login concluído; sessão salva",
-                                started_at,
-                            )
-                            return 0
-                    elif time.monotonic() - started > 15:
-                        # Pode já estar logado por um state válido; tenta a
-                        # tela legada sem exigir o formulário.
+                            await open_allianz_legacy_app(page, timeout_s=45)
+                    elif (
+                        not login_seen
+                        and not menu_attempted
+                        and time.monotonic() - started > 15
+                        and is_allianz_private_url(page.url)
+                    ):
+                        # Já pode estar logado por um state válido; tenta o menu
+                        # uma única vez e depois deixa o operador assumir.
+                        menu_attempted = True
                         with contextlib.suppress(Exception):
-                            await page.goto(
-                                settings.allianz_legacy_url,
-                                wait_until="domcontentloaded",
-                                timeout=30_000,
-                            )
-                        if await wait_for_legacy_table(page, 5):
-                            await _save_state(context, state_path)
-                            _clear_screenshot(result_path)
-                            write_result(
-                                result_path,
-                                "success",
-                                "login concluído; sessão salva",
-                                started_at,
-                            )
-                            return 0
+                            await open_allianz_legacy_app(page, timeout_s=45)
+
+                    if not checksum_notice and await is_allianz_checksum_error(page):
+                        checksum_notice = True
+                        write_result(
+                            result_path,
+                            "running",
+                            "a tela legada exige entrada pelo menu da SPA; "
+                            f"volte ao portal e abra {menu_hint}",
+                            started_at,
+                        )
+
                     await page.wait_for_timeout(2000)
 
                 screenshot = await _capture_screenshot(page, result_path)
-                message = "tempo esgotado aguardando o login manual"
-                if state_saved:
-                    message += "; o state.json foi salvo após o login"
+                message = f"tempo esgotado aguardando o login e a abertura de {menu_hint}"
                 if screenshot:
                     message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)
@@ -184,14 +169,10 @@ async def renew(args: argparse.Namespace) -> int:
             except Exception as exc:  # noqa: BLE001
                 if exc.__class__.__name__ == "TargetClosedError":
                     message = "navegador foi fechado; tente novamente sem fechar a janela"
-                    if state_saved:
-                        message += "; o state.json foi salvo antes do fechamento"
                     write_result(result_path, "error", message, started_at)
                     return 1
                 screenshot = await _capture_screenshot(page, result_path)
                 message = f"falha na renovação da Allianz ({exc.__class__.__name__})"
-                if state_saved:
-                    message += "; o state.json foi salvo após o login"
                 if screenshot:
                     message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)

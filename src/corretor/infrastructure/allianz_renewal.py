@@ -93,9 +93,14 @@ class AllianzRenewalManager:
 
         if self._process is not None:
             if self._process.poll() is None:
+                message = (
+                    result.message
+                    if result is not None and result.status == "running"
+                    else "navegador aberto; faça o login manual no portal"
+                )
                 return RenewalStatus(
                     "running",
-                    "navegador aberto; faça o login manual no portal",
+                    message,
                     pid=self._process.pid,
                 )
             if result is None:
@@ -197,7 +202,10 @@ class AllianzRenewalManager:
                     )
                 script = "auto_login_allianz.py"
                 if self.settings.allianz_auto_login_manual_fallback_s > 0:
-                    message = "tentando login automático; se precisar, conclua o login no navegador"
+                    message = (
+                        "tentando login automático; se precisar, conclua o login e "
+                        "abra Gestão → Financeiro → Gestão de Parcelas no navegador"
+                    )
                 else:
                     message = (
                         "tentando login automático em background; se houver captcha/MFA, "
@@ -205,7 +213,11 @@ class AllianzRenewalManager:
                     )
             else:
                 script = "renew_allianz.py"
-                message = "abrindo navegador; faça o login manual no portal"
+                message = (
+                    "abrindo navegador; faça o login e aguarde a abertura automática "
+                    "do legado; se não abrir, use Gestão → Financeiro → "
+                    "Gestão de Parcelas"
+                )
 
             self.result_path.parent.mkdir(parents=True, exist_ok=True)
             self.result_path.unlink(missing_ok=True)

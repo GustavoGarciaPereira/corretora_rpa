@@ -182,9 +182,7 @@ class AllianzAdapter:
             )
         except Exception as exc:
             if self._is_login_page(page):
-                raise AdapterSessionExpired(
-                    "sessão da Allianz expirada; refaça o login manual"
-                ) from exc
+                raise self._session_expired_error(page) from exc
             raise AdapterError("não foi possível abrir a tela da Allianz") from exc
 
         self._ensure_not_login(page)
@@ -196,9 +194,7 @@ class AllianzAdapter:
             )
         except Exception as exc:
             if self._is_login_page(page):
-                raise AdapterSessionExpired(
-                    "sessão da Allianz expirada; refaça o login manual"
-                ) from exc
+                raise self._session_expired_error(page) from exc
             raise AdapterError("tela de Parcelas Inadimplentes não carregou") from exc
 
         headers = self._table_headers(page)
@@ -219,9 +215,7 @@ class AllianzAdapter:
                 )
             except Exception as exc:
                 if self._is_login_page(page):
-                    raise AdapterSessionExpired(
-                        "sessão da Allianz expirada; refaça o login manual"
-                    ) from exc
+                    raise self._session_expired_error(page) from exc
                 raise AdapterError("não foi possível voltar para a visão de totais") from exc
             headers = self._table_headers(page)
 
@@ -257,9 +251,7 @@ class AllianzAdapter:
                 )
             except Exception as exc:
                 if self._is_login_page(page):
-                    raise AdapterSessionExpired(
-                        "sessão da Allianz expirada; refaça o login manual"
-                    ) from exc
+                    raise self._session_expired_error(page) from exc
                 raise AdapterError(
                     "não foi possível avançar na visão de totais da Allianz"
                 ) from exc
@@ -342,7 +334,18 @@ class AllianzAdapter:
         if not body:
             raise AdapterError(f"exportação do ramo {row.label} veio vazia")
         if "html" in content_type:
-            text = body.decode("latin-1", errors="replace").lower()
+            latin = body.decode("latin-1", errors="replace").lower()
+            utf8 = body.decode("utf-8", errors="replace").lower()
+            text = latin if latin == utf8 else f"{latin}\n{utf8}"
+            if (
+                "error.checksum.validation" in text
+                or "erro de validação de dados" in text
+                or "erro de validacao de dados" in text
+            ):
+                raise AdapterSessionExpired(
+                    "sessão legada da Allianz inválida; renove a conexão abrindo "
+                    "Gestão → Financeiro → Gestão de Parcelas no portal"
+                )
             if (
                 "entre com seus dados" in text
                 or "access gateway" in text
@@ -376,9 +379,42 @@ class AllianzAdapter:
                 f"tela={row.premio_cents}, csv={total_cents}"
             )
 
+    def _is_checksum_error(self, page) -> bool:
+        try:
+            url = page.url.lower()
+        except Exception:  # noqa: BLE001 - página pode estar fechando
+            url = ""
+        if "errservlet.jsp" in url and "checksum" in url:
+            return True
+
+        try:
+            title = page.title().lower()
+        except Exception:  # noqa: BLE001
+            title = ""
+        if "gestão de erros" not in title and "gestao de erros" not in title:
+            return False
+
+        try:
+            text = page.locator("body").inner_text(timeout=2_000).lower()
+        except Exception:  # noqa: BLE001
+            return False
+        return (
+            "erro de validação de dados" in text
+            or "erro de validacao de dados" in text
+            or "checksum" in text
+        )
+
+    def _session_expired_error(self, page) -> AdapterSessionExpired:
+        if self._is_checksum_error(page):
+            return AdapterSessionExpired(
+                "sessão legada da Allianz inválida; renove a conexão abrindo "
+                "Gestão → Financeiro → Gestão de Parcelas no portal"
+            )
+        return AdapterSessionExpired("sessão da Allianz expirada; refaça o login manual")
+
     def _ensure_not_login(self, page) -> None:
         if self._is_login_page(page):
-            raise AdapterSessionExpired("sessão da Allianz expirada; refaça o login manual")
+            raise self._session_expired_error(page)
 
     def _is_login_page(self, page) -> bool:
         try:

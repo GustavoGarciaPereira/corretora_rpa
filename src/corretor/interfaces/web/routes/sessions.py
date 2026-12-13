@@ -31,9 +31,10 @@ MANUAL_HINTS = {
         "caminho acima."
     ),
     "allianz": (
-        "Faça o login no navegador, entre em Parcelas Inadimplentes e pressione "
-        "ENTER no terminal. Depois copie o state.json gerado para o caminho "
-        "acima."
+        "Faça o login no navegador. O sistema tenta abrir a tela legada "
+        "automaticamente; se não conseguir, abra Gestão → Financeiro → Gestão "
+        "de Parcelas. Depois pressione ENTER no terminal e copie o state.json "
+        "gerado para o caminho acima."
     ),
 }
 
