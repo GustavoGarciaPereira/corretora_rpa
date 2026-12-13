@@ -148,16 +148,19 @@ def dashboard_context(
 ) -> dict:
     today = container.clock.today()
     health = store.list_insurer_health(container.stale_before())
-    attention_insurers = [item for item in health if item.state.needs_attention]
+    scoped_health = [
+        item for item in health if not filters.insurer_slug or item.slug == filters.insurer_slug
+    ]
+    scoped_attention = [item for item in scoped_health if item.state.needs_attention]
     return {
         "request": request,
         "pendencies": store.list_pendencies(filters, today),
-        "summary": store.summary(today, container.stale_before()),
+        "summary": store.summary(today, container.stale_before(), filters),
         "insurers": store.list_insurers(),
         "health": health,
         "health_by_slug": {item.slug: item for item in health},
-        "attention_insurers": len(attention_insurers),
-        "attention_breakdown": _attention_breakdown(health),
+        "attention_insurers": len(scoped_attention),
+        "attention_breakdown": _attention_breakdown(scoped_health),
         "runs": store.list_runs(6),
         "filters": filters,
         "is_filtered": _is_filtered(filters),

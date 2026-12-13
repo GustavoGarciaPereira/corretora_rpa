@@ -57,7 +57,12 @@ class Store(Protocol):
 
     def list_pendencies(self, filters: PendencyFilters, today: date) -> list[PendencyView]: ...
 
-    def summary(self, today: date, stale_before: datetime) -> Summary: ...
+    def summary(
+        self,
+        today: date,
+        stale_before: datetime,
+        filters: PendencyFilters | None = None,
+    ) -> Summary: ...
 
     def get_pendency_detail(self, pendency_id: int, today: date) -> PendencyDetail | None: ...
 

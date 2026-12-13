@@ -454,6 +454,11 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Semântica dos filtros: **“Atrasadas (abertas)”** = abertas + vencidas por
   data; **“Vencida”** = status de workflow; **“Precisa de ação”** = abertas +
   `VENCIDA`. Não confundir os dois últimos.
+- Os cards de resumo (`summary.html`) refletem os filtros de **seguradora,
+  tipo e busca**; o filtro de **status** altera apenas a tabela (os cards
+  continuam sendo o recorte de pendências abertas). O card “Seguradoras com
+  pendência · de N” acompanha o filtro de seguradora. Coberto por
+  `tests/interfaces/test_dashboard_summary.py`.
 - `/sessions`: **“Forçar expiração da conexão”** fica visível (com
   confirmação) quando há `state.json`; o estado/path e o comando manual ficam
   em “Avançado”.

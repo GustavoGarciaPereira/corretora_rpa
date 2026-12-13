@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from corretor.application.dto import (
@@ -44,6 +44,31 @@ from .models import (
 )
 
 OPEN_VALUES = tuple(status.value for status in OPEN_STATUSES)
+
+
+def _scope_conditions(filters: PendencyFilters) -> list:
+    """Filtros de escopo do painel; o status fica só na tabela."""
+    conditions: list = []
+    if filters.insurer_slug:
+        conditions.append(InsurerModel.slug == filters.insurer_slug)
+    if filters.kind:
+        try:
+            kind = PendencyKind(filters.kind)
+        except ValueError:
+            conditions.append(false())
+        else:
+            conditions.append(PolicyModel.kind == kind.value)
+    if filters.q:
+        escaped = filters.q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        term = f"%{escaped}%"
+        conditions.append(
+            or_(
+                PolicyModel.insured_name.ilike(term, escape="\\"),
+                PolicyModel.policy_number.ilike(term, escape="\\"),
+                InsurerModel.name.ilike(term, escape="\\"),
+            )
+        )
+    return conditions
 
 
 def _insurer(model: InsurerModel) -> Insurer:
@@ -472,15 +497,9 @@ class SqlAlchemyStore:
             .join(InsurerModel, InsurerModel.id == PolicyModel.insurer_id)
         )
 
-        if filters.insurer_slug:
-            stmt = stmt.where(InsurerModel.slug == filters.insurer_slug)
-
-        if filters.kind:
-            try:
-                kind = PendencyKind(filters.kind)
-            except ValueError:
-                return []
-            stmt = stmt.where(PolicyModel.kind == kind.value)
+        conditions = _scope_conditions(filters)
+        if conditions:
+            stmt = stmt.where(*conditions)
 
         if filters.status == OPEN_FILTER:
             stmt = stmt.where(PendencyModel.workflow_status.in_(OPEN_VALUES))
@@ -500,19 +519,6 @@ class SqlAlchemyStore:
                 return []
             stmt = stmt.where(PendencyModel.workflow_status == status.value)
 
-        if filters.q:
-            escaped = (
-                filters.q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            )
-            term = f"%{escaped}%"
-            stmt = stmt.where(
-                or_(
-                    PolicyModel.insured_name.ilike(term, escape="\\"),
-                    PolicyModel.policy_number.ilike(term, escape="\\"),
-                    InsurerModel.name.ilike(term, escape="\\"),
-                )
-            )
-
         stmt = stmt.order_by(InstallmentModel.due_date.asc(), PolicyModel.insured_name.asc()).limit(
             1000
         )
@@ -523,20 +529,29 @@ class SqlAlchemyStore:
             for pendency, installment, policy, insurer in rows
         ]
 
-    def summary(self, today: date, stale_before: datetime) -> Summary:
+    def summary(
+        self,
+        today: date,
+        stale_before: datetime,
+        filters: PendencyFilters | None = None,
+    ) -> Summary:
+        filters = filters or PendencyFilters()
+        base = (
+            select(func.count(PendencyModel.id))
+            .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
+            .join(PolicyModel, PolicyModel.id == InstallmentModel.policy_id)
+            .join(InsurerModel, InsurerModel.id == PolicyModel.insurer_id)
+        )
+        conditions = _scope_conditions(filters)
+        if conditions:
+            base = base.where(*conditions)
+
         total_open = (
-            self.session.scalar(
-                select(func.count(PendencyModel.id))
-                .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
-                .where(PendencyModel.workflow_status.in_(OPEN_VALUES))
-            )
-            or 0
+            self.session.scalar(base.where(PendencyModel.workflow_status.in_(OPEN_VALUES))) or 0
         )
         due_soon = (
             self.session.scalar(
-                select(func.count(PendencyModel.id))
-                .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
-                .where(
+                base.where(
                     PendencyModel.workflow_status.in_(OPEN_VALUES),
                     InstallmentModel.due_date >= today,
                     InstallmentModel.due_date <= today + timedelta(days=7),
@@ -546,21 +561,17 @@ class SqlAlchemyStore:
         )
         overdue = (
             self.session.scalar(
-                select(func.count(PendencyModel.id))
-                .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
-                .where(
+                base.where(
                     PendencyModel.workflow_status.in_(OPEN_VALUES),
                     InstallmentModel.due_date < today,
                 )
             )
             or 0
         )
-        total_insurers = (
-            self.session.scalar(
-                select(func.count(InsurerModel.id)).where(InsurerModel.active.is_(True))
-            )
-            or 0
-        )
+        insurer_stmt = select(func.count(InsurerModel.id)).where(InsurerModel.active.is_(True))
+        if filters.insurer_slug:
+            insurer_stmt = insurer_stmt.where(InsurerModel.slug == filters.insurer_slug)
+        total_insurers = self.session.scalar(insurer_stmt) or 0
         return Summary(
             total_open=int(total_open),
             due_soon=int(due_soon),
