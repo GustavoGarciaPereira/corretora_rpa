@@ -75,7 +75,7 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         assert form is not None
         assert form.get("hx-get") == "/runs"
         assert form.get("hx-target") == "#runs-content"
-        assert form.get("hx-trigger") == "change"
+        assert form.get("hx-trigger") == "change from:(#filters select)"
         assert soup.select_one("#insurer") is not None
         assert soup.select_one("#status") is not None
         assert soup.select_one("#period") is not None

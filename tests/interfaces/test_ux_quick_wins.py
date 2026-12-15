@@ -57,7 +57,7 @@ def test_planilha_filtra_por_htmx_e_mantem_acoes_sincronizadas(settings) -> None
         assert form is not None
         assert form.get("hx-get") == "/planilha"
         assert form.get("hx-target") == "#planilha-content"
-        assert form.get("hx-trigger") == "change"
+        assert form.get("hx-trigger") == "change from:(#filters select)"
         assert "Filtrar" not in full.text
         assert "Seguradora" in full.text
 

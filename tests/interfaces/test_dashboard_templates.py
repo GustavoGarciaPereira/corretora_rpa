@@ -94,3 +94,18 @@ def test_planilha_tem_colunas_fixas_e_wrapper_proprio() -> None:
 
     page_source = (TEMPLATES / "planilha.html").read_text(encoding="utf-8")
     assert "{% block main_class %}container-wide{% endblock %}" in page_source
+
+
+def test_filtros_disparam_change_apenas_nos_selects() -> None:
+    """O change do blur da busca não pode disparar o GET e deslocar os botões."""
+    for name in ("dashboard.html", "planilha.html", "runs.html"):
+        soup = BeautifulSoup((TEMPLATES / name).read_text(encoding="utf-8"), "html.parser")
+        form = soup.find("form", id="filters")
+        assert form is not None, name
+        assert form.get("hx-trigger") == "change from:(#filters select)", name
+
+
+def test_htmx_nao_aplica_estilo_inline_sob_csp() -> None:
+    base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
+    assert '"includeIndicatorStyles": false' in base
+    assert '"attributesToSettle": ["class"]' in base

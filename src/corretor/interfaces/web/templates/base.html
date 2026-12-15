@@ -6,7 +6,8 @@
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <!-- Evita que o htmx copie style/width/height inline, bloqueados pela CSP. -->
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "attributesToSettle": ["class"]}'>
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
 </head>
