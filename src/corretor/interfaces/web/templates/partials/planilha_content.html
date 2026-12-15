@@ -1,0 +1,69 @@
+<section class="panel">
+  <div class="panel-header">
+    <strong>Controle de parcelas pendentes</strong>
+    <span class="muted">{{ pendencies|length|pluralize("registro", "registros") }}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data compact planilha-table">
+      <caption class="sr-only">Controle de parcelas pendentes</caption>
+      <thead>
+        <tr>
+          <th>Data ação</th>
+          <th>CIA</th>
+          <th>Tipo</th>
+          <th>Segurado</th>
+          <th>Ramo</th>
+          <th>Forma pagto</th>
+          <th>Vencimento</th>
+          <th>Parcela pendente</th>
+          <th>Vigência ajustada</th>
+          <th>Ação</th>
+          <th>Produtor</th>
+          <th>Novo venc.</th>
+          <th>Data limite</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in pendencies %}
+        <tr class="{% if p.is_overdue %}row-overdue{% endif %}">
+          <td>{{ p.action_date|datebr }}</td>
+          <td>{{ p.insurer_name }}</td>
+          <td><span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span></td>
+          <td>
+            <strong>{{ p.insured_name }}</strong>
+            <div class="muted small">{{ p.policy_number }}</div>
+          </td>
+          <td>{{ p.branch }}</td>
+          <td>{{ p.payment_method or "—" }}</td>
+          <td>{{ p.due_date|datebr }}</td>
+          <td>{{ p.installment_number }}</td>
+          <td>{{ p.adjusted_vigency or "—" }}</td>
+          <td>{{ p.action|short(40) if p.action else "—" }}</td>
+          <td>{{ p.producer or "—" }}</td>
+          <td>{{ p.new_due_date|datebr }}</td>
+          <td>{{ p.deadline|datebr }}</td>
+          <td><span class="badge planilha-{{ p.spreadsheet_status|lower }}">{{ p.spreadsheet_status }}</span></td>
+          <td class="row-actions"><a href="/pendencies/{{ p.id }}">Abrir</a></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row">
+          <td colspan="15" class="empty">
+            {% if is_filtered %}
+              Nenhum resultado para estes filtros. <a href="/planilha">Limpar filtros</a>.
+            {% else %}
+              Nenhum registro encontrado.
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if partial %}
+{% set oob_filter_actions = true %}
+{% include "partials/planilha_filter_actions.html" %}
+{% endif %}

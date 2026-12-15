@@ -12,6 +12,7 @@ from corretor.infrastructure.persistence import SqlAlchemyStore
 
 from ..access import require_local_for_auto_renew
 from ..dependencies import get_container, get_store, get_templates
+from ..text import plural
 from .common import filters_from_query, render_dashboard
 
 router = APIRouter()
@@ -95,7 +96,7 @@ def collect_now(
         names = ", ".join(item["name"] for item in renewal_watch)
         if successes:
             message = (
-                f"Coleta concluída em {successes} seguradora(s). "
+                f"Coleta concluída em {plural(successes, 'seguradora', 'seguradoras')}. "
                 f"Reconectando com {names} em segundo plano…"
             )
         else:
@@ -105,7 +106,7 @@ def collect_now(
         names = ", ".join(outcome.insurer_name for outcome in attention_outcomes)
         if successes or partials:
             message = (
-                f"Coleta concluída em {successes} seguradora(s). "
+                f"Coleta concluída em {plural(successes, 'seguradora', 'seguradoras')}. "
                 f"A conexão com {names} precisa ser renovada."
             )
         else:
@@ -114,24 +115,24 @@ def collect_now(
     elif not outcomes:
         message = (
             "Nenhuma seguradora pronta para coletar. "
-            "Plugins em descoberta podem ser coletados manualmente em Seguradoras."
+            "Seguradoras em homologação podem ser coletadas manualmente em Seguradoras."
         )
         kind = "warning"
     elif partials:
-        details = [f"{successes} sucesso(s)"]
+        details = [plural(successes, "sucesso", "sucessos")]
         if failed_outcomes:
-            details.append(f"{len(failed_outcomes)} falha(s)")
-        details.append(f"{len(partials)} coleta(s) parcial(is)")
+            details.append(plural(len(failed_outcomes), "falha", "falhas"))
+        details.append(plural(len(partials), "coleta parcial", "coletas parciais"))
         message = f"Coleta concluída: {', '.join(details)}. Detalhes abaixo."
         kind = "warning"
     elif failed_outcomes:
         message = (
-            f"Coleta concluída: {successes} sucesso(s), "
-            f"{len(failed_outcomes)} falha(s). Detalhes abaixo."
+            f"Coleta concluída: {plural(successes, 'sucesso', 'sucessos')}, "
+            f"{plural(len(failed_outcomes), 'falha', 'falhas')}. Detalhes abaixo."
         )
         kind = "warning" if successes else "error"
     else:
-        message = f"Coleta concluída em {successes} seguradora(s)."
+        message = f"Coleta concluída em {plural(successes, 'seguradora', 'seguradoras')}."
         kind = "success"
     return render_dashboard(
         templates,
@@ -228,7 +229,7 @@ def mark_overdue(
 ):
     count = container.pendency_service(store).mark_overdue()
     message = (
-        f"{count} pendência(s) marcada(s) como vencida(s)."
+        f"{plural(count, 'pendência marcada como vencida', 'pendências marcadas como vencidas')}."
         if count
         else "Nenhuma pendência nova para marcar como vencida."
     )

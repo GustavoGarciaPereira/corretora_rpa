@@ -36,3 +36,33 @@ def test_progresso_da_coleta_usa_progress_sem_estilo_inline() -> None:
     assert progress is not None
     assert progress.get("class") == ["progress"]
     assert soup.find(attrs={"style": True}) is None
+
+
+def test_tabelas_operacionais_tem_caption_e_labels_para_cards_mobile() -> None:
+    row_soup = BeautifulSoup(
+        (TEMPLATES / "partials" / "row.html").read_text(encoding="utf-8"),
+        "html.parser",
+    )
+    labels = [td.get("data-label") for td in row_soup.select("td")]
+    assert labels == [
+        "Seguradora",
+        "Tipo",
+        "Segurado / Apólice",
+        "Parcela",
+        "Vencimento",
+        "Valor",
+        "Status",
+        "Ação / Prazo",
+        "Produtor",
+        "Ações",
+    ]
+
+    for name in (
+        "partials/table.html",
+        "partials/planilha_content.html",
+        "partials/runs_table.html",
+    ):
+        soup = BeautifulSoup((TEMPLATES / name).read_text(encoding="utf-8"), "html.parser")
+        caption = soup.find("caption")
+        assert caption is not None, name
+        assert caption.get_text(strip=True), name

@@ -1,10 +1,11 @@
 <section class="panel">
   <div class="panel-header">
     <strong>Pendências</strong>
-    <span class="muted">{{ pendencies|length }} registro(s)</span>
+    <span class="muted">{{ pendencies|length|pluralize("registro", "registros") }}</span>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap table-cards">
     <table class="data">
+      <caption class="sr-only">Pendências encontradas</caption>
       <thead>
         <tr>
           <th>Seguradora</th>
@@ -23,15 +24,26 @@
         {% for p in pendencies %}
           {% include "partials/row.html" %}
         {% else %}
-        <tr>
+        <tr class="empty-row">
           <td colspan="10">
             <div class="empty">
-              {% if attention_insurers %}
-                {{ attention_insurers }} seguradora(s) têm atualização pendente.
-                Os dados exibidos podem estar incompletos.
-              {% elif is_filtered %}
-                Nenhum resultado para estes filtros.
-                <a href="/">Limpar filtros</a>
+              {% if is_filtered %}
+                <p>Nenhum resultado para estes filtros. <a href="/">Limpar filtros</a>.</p>
+                {% if attention_insurers %}
+                <p class="small muted">
+                  {% if attention_insurers == 1 %}
+                    1 seguradora tem atualização pendente; os dados podem estar incompletos.
+                  {% else %}
+                    {{ attention_insurers }} seguradoras têm atualização pendente; os dados podem estar incompletos.
+                  {% endif %}
+                </p>
+                {% endif %}
+              {% elif attention_insurers %}
+                {% if attention_insurers == 1 %}
+                  1 seguradora tem atualização pendente. Os dados exibidos podem estar incompletos.
+                {% else %}
+                  {{ attention_insurers }} seguradoras têm atualização pendente. Os dados exibidos podem estar incompletos.
+                {% endif %}
               {% else %}
                 Nenhuma pendência aberta encontrada.
               {% endif %}

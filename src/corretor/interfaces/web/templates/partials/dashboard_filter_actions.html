@@ -1,0 +1,6 @@
+<div id="filter-actions" class="filter-actions"{% if oob_filter_actions %} hx-swap-oob="true"{% endif %}>
+  <a class="btn" href="{{ export_csv_url }}">Exportar CSV</a>
+  {% if is_filtered %}
+  <a class="btn" href="/">Limpar filtros</a>
+  {% endif %}
+</div>

@@ -1,4 +1,5 @@
 {% set status = renewal.status %}
+{% set needs_renewal = needs_renewal|default(true) %}
 <div id="renewal-status"
      {% if status == 'running' %}
      hx-get="/sessions/{{ slug }}/renew/status"
@@ -33,7 +34,7 @@
   {% elif status == 'disabled' %}
   <div class="flash warning">{{ renewal.message|redact_urls }}</div>
   {% else %}
-  {% if auto_available %}
+  {% if auto_available and needs_renewal %}
   <form hx-post="/sessions/{{ slug }}/auto-login"
         hx-target="#renewal-status" hx-swap="outerHTML">
     <button class="btn primary" type="submit">Tentar login automático</button>
@@ -46,16 +47,13 @@
   {% if renewal_enabled %}
   <form hx-post="/sessions/{{ slug }}/renew"
         hx-target="#renewal-status" hx-swap="outerHTML">
-    <button class="btn{% if not auto_available %} primary{% endif %}" type="submit">
+    <button class="btn{% if needs_renewal and not auto_available %} primary{% endif %}" type="submit">
       Renovar manualmente
     </button>
   </form>
   {% endif %}
   {% if not auto_available %}
-  <p class="muted small">
-    Login automático indisponível: cadastre as credenciais no cofre ou no `.env`
-    local desta seguradora.
-  </p>
+  <p class="muted small">Renovação automática não configurada para esta seguradora.</p>
   {% endif %}
   {% endif %}
 </div>

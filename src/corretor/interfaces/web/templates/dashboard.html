@@ -65,12 +65,8 @@
            hx-target="#dashboard-content" hx-swap="innerHTML" hx-include="#filters"
            hx-replace-url="true" hx-indicator="#loading">
   </div>
-  <div class="filter-actions">
-    <a class="btn" href="/export.csv?insurer={{ filters.insurer_slug }}&kind={{ filters.kind }}&status={{ filters.status }}&q={{ filters.q }}">Exportar CSV</a>
-    {% if is_filtered %}
-    <a class="btn" href="/">Limpar filtros</a>
-    {% endif %}
-  </div>
+  {% set oob_filter_actions = false %}
+  {% include "partials/dashboard_filter_actions.html" %}
 </form>
 
 <div id="dashboard-content"

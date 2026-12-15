@@ -5,13 +5,13 @@
 <div class="page-head">
   <div>
     <h1>Seguradoras</h1>
-    <p class="muted">Cobertura, conexão e detalhes técnicos dos adapters carregados.</p>
+    <p class="muted">Situação das seguradoras monitoradas e ações de atualização.</p>
   </div>
   <a class="btn" href="/">Voltar ao painel</a>
 </div>
 
 {% if message %}
-<div class="flash {{ message_kind }}">{{ message }}</div>
+<div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
 {% if job %}
@@ -27,7 +27,7 @@
 
 {% if plugin_errors %}
 <div class="flash error">
-  <strong>{{ plugin_errors|length }} seguradora(s) com erro de carregamento</strong>
+  <strong>{{ plugin_errors|length|pluralize("seguradora com erro de carregamento", "seguradoras com erro de carregamento") }}</strong>
   <ul>
     {% for error in plugin_errors %}
     <li><code>{{ error.path }}</code>: {{ error.error }}</li>
@@ -38,13 +38,13 @@
 
 {% if orphan_insurers %}
 <div class="flash warning">
-  <strong>Seguradoras cadastradas sem adapter</strong>
+  <strong>Seguradoras cadastradas sem integração</strong>
   <ul>
     {% for item in orphan_insurers %}
     <li>
       {{ item.name }}
       <span class="badge {{ item.state.css_class }}">{{ item.state.label }}</span>
-      — configure um plugin para coletar esta seguradora.
+      — configure uma integração para coletar esta seguradora.
     </li>
     {% endfor %}
   </ul>
@@ -56,30 +56,17 @@
   <article class="card plugin-card">
     <div class="plugin-head">
       <strong>{{ manifest.name }}</strong>
-      {% if manifest.status == 'ready' %}
-      <span class="badge success">pronto</span>
+      {% if manifest.slug == 'demo' %}
+      <span class="badge muted">Demonstração</span>
+      {% elif manifest.status == 'ready' %}
+      <span class="badge success">Disponível</span>
       {% elif manifest.status == 'discovery' %}
-      <span class="badge warn">descoberta</span>
+      <span class="badge warn">Em homologação</span>
       {% else %}
-      <span class="badge muted">desativado</span>
+      <span class="badge muted">Desativado</span>
       {% endif %}
     </div>
-    <div class="muted small">{{ manifest.slug }} · v{{ manifest.version }} · {{ manifest.mode }}</div>
     {% if manifest.description %}<p>{{ manifest.description }}</p>{% endif %}
-    <div class="plugin-meta">
-      <span>Capabilities: {{ manifest.capabilities|join(', ') }}</span>
-      <span>Sessão: {{ 'necessária' if manifest.requires_session else 'não necessária' }}</span>
-    </div>
-
-    {% if manifest.slug == 'bradesco' %}
-    <div class="session-box">
-      <div>
-        Conexão do Bradesco:
-        <strong>{{ 'configurada' if bradesco_state_exists else 'não encontrada' }}</strong>
-      </div>
-      <code>{{ bradesco_state_path }}</code>
-    </div>
-    {% endif %}
 
     {% set health = health_by_slug.get(manifest.slug) %}
     {% if health %}
@@ -96,10 +83,28 @@
         <button class="btn" type="submit">Coletar agora</button>
       </form>
       {% if manifest.status == 'discovery' %}
-      <span class="muted small">Plugin em descoberta: coleta manual para homologação.</span>
+      <span class="muted small">Em homologação: coleta manual disponível.</span>
       {% endif %}
     </div>
     {% endif %}
+
+    <details class="advanced">
+      <summary class="small muted">Detalhes técnicos</summary>
+      <div class="plugin-meta">
+        <span>Identificador: {{ manifest.slug }} · versão {{ manifest.version }} · {{ manifest.mode }}</span>
+        <span>Modo somente leitura: {{ 'sim' if 'read_only' in manifest.capabilities else 'não' }}</span>
+        <span>Sessão: {{ 'necessária' if manifest.requires_session else 'não necessária' }}</span>
+      </div>
+      {% if manifest.slug == 'bradesco' %}
+      <div class="session-box">
+        <div>
+          Conexão do Bradesco:
+          <strong>{{ 'configurada' if bradesco_state_exists else 'não encontrada' }}</strong>
+        </div>
+        <code>{{ bradesco_state_path }}</code>
+      </div>
+      {% endif %}
+    </details>
   </article>
   {% else %}
   <div class="empty">Nenhum plugin encontrado.</div>

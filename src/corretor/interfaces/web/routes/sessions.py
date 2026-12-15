@@ -125,6 +125,7 @@ def _renewal_response(
             "renewal": manager.status(),
             "renewal_enabled": container.settings.session_renewal_enabled,
             "auto_available": manager.auto_available(),
+            "needs_renewal": True,
         },
     )
 

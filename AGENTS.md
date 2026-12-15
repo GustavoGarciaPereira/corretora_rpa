@@ -477,9 +477,10 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   continuam sendo o recorte de pendências abertas). O card “Seguradoras com
   pendência · de N” acompanha o filtro de seguradora. Coberto por
   `tests/interfaces/test_dashboard_summary.py`.
-- `/sessions`: **“Forçar expiração da conexão”** fica visível (com
-  confirmação) quando há `state.json`; o estado/path e o comando manual ficam
-  em “Avançado”.
+- `/sessions`: **“Forçar expiração da conexão”** fica dentro de “Avançado →
+  Opções de teste” (com confirmação) quando há `state.json`; o estado/path e o
+  comando manual também ficam em “Avançado”. O login automático só aparece
+  como ação destacada quando a conexão precisa de renovação.
 - `GET /dashboard` devolve partial; `GET /` devolve a página completa.
 - `POST /collect` enfileira uma coleta em background e devolve o partial com o
   status do job. O painel faz polling de `/collection/status/{job_id}` e
@@ -490,13 +491,27 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - A tela principal não expõe erro técnico nem mecânica de portal: mostra status
   amigável, idade dos dados e, quando necessário, uma ação de reconexão.
   Detalhes completos ficam em `/runs` e `/sessions`.
-- Atualização de status na linha via `hx-post` + swap da `<tr>`.
-- Página de detalhe da pendência com formulário completo e histórico de eventos.
-- Exportação CSV com os filtros atuais.
-- Página `/plugins` (Seguradoras) lista plugins carregados, versões, status e
-  erros e permite **coletar agora** por seguradora, inclusive `discovery`; a
-  ação roda em background, tenta renovar a sessão automaticamente e repete a
-  coleta.
+- Atualização de status na linha via `hx-post` + swap da `<tr>`, com
+  `aria-label`, confirmação para status que fecham a pendência, toast com
+  **Desfazer** (`hx-swap-oob` em `#toast-region`) e restauração de foco.
+- Página de detalhe da pendência com formulário completo e histórico de eventos;
+  erro de validação aparece inline (HTTP 400) preservando os valores digitados.
+- Exportação CSV com os filtros atuais. Filtros do Painel e da Planilha usam
+  HTMX e atualizam também as ações (`#filter-actions` /
+  `#planilha-filter-actions` via OOB), inclusive “Limpar filtros” e o link de
+  exportação; busca vazia mostra “Nenhum resultado para estes filtros” e o
+  aviso de seguradora em atenção separado.
+- Página `/plugins` (Seguradoras) usa rótulos operacionais (“Em homologação”,
+  “Disponível”, “Demonstração”), mostra saúde e ação principal, e esconde
+  versão/capabilities/caminho do state em “Detalhes técnicos”; o plugin demo
+  só aparece em `development`. Permite **coletar agora** por seguradora,
+  inclusive `discovery`; a ação roda em background, tenta renovar a sessão
+  automaticamente e repete a coleta.
+- Erros 404 em navegação HTML exibem `404.html` com link para o painel; API e
+  requests sem `Accept: text/html` continuam recebendo JSON.
+- Mobile (≤620px): tabelas de pendências e coletas viram cards com labels,
+  cards de resumo em 2×2, alvos de toque ≥44px e tabela da Planilha mantém
+  rolagem horizontal com barra visível e aviso.
 - `GET /health` e `GET /healthz` expõem o mesmo status JSON (banco,
   seguradoras desatualizadas/falhas e erros de plugin); `503` quando o banco
   está indisponível. `/health` existe para sondas de infraestrutura.

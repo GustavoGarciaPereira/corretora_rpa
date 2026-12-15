@@ -1,0 +1,13 @@
+<div id="toast-region" class="toast-region" role="status" aria-live="polite" hx-swap-oob="innerHTML">
+  <div class="toast">
+    <span>{{ toast.message }}</span>
+    <button class="btn-link" type="button"
+            hx-post="/pendencies/{{ toast.pendency_id }}/status"
+            hx-target="#pendency-{{ toast.pendency_id }}"
+            hx-swap="outerHTML"
+            data-status-row="pendency-{{ toast.pendency_id }}"
+            hx-vals='{"workflow_status": "{{ toast.previous_status }}", "undo": "1"}'>
+      Desfazer
+    </button>
+  </div>
+</div>

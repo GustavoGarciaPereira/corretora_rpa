@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Página não encontrada · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="panel not-found">
+  <div class="panel-body">
+    <p class="muted small">Erro 404</p>
+    <h1>Página não encontrada</h1>
+    <p class="muted">{{ detail or "O endereço acessado não existe ou foi removido." }}</p>
+    <div class="actions">
+      <a class="btn primary" href="/">Voltar ao painel</a>
+      <a class="btn" href="/planilha">Abrir planilha</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

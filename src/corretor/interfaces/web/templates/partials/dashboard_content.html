@@ -1,5 +1,5 @@
 {% if message %}
-<div class="flash {{ message_kind }}">{{ message }}</div>
+<div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
 {% if job %}
@@ -76,3 +76,8 @@
   {% set show_errors = false %}
   {% include "partials/runs_table.html" %}
 </section>
+
+{% if partial %}
+{% set oob_filter_actions = true %}
+{% include "partials/dashboard_filter_actions.html" %}
+{% endif %}

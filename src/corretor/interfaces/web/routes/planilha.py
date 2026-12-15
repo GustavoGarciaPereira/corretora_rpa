@@ -48,7 +48,10 @@ def planilha(
 ):
     filters = filters_from_query(insurer, status if status is not None else OPEN_FILTER, q, kind)
     context = dashboard_context(request, store, container, filters)
-    return templates.TemplateResponse(request=request, name="planilha.html", context=context)
+    is_partial = request.headers.get("HX-Request") == "true"
+    context["partial"] = is_partial
+    name = "partials/planilha_content.html" if is_partial else "planilha.html"
+    return templates.TemplateResponse(request=request, name=name, context=context)
 
 
 @router.get("/export-planilha.csv")

@@ -1,32 +1,48 @@
 <tr id="pendency-{{ p.id }}" class="{% if p.is_overdue %}row-overdue{% endif %}">
-  <td>
-    <strong>{{ p.insurer_name }}</strong>
-    <div class="muted small">{{ p.branch }}</div>
+  <td data-label="Seguradora">
+    <div class="cell-value">
+      <strong>{{ p.insurer_name }}</strong>
+      <div class="muted small">{{ p.branch }}</div>
+    </div>
   </td>
-  <td>
-    <span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span>
+  <td data-label="Tipo">
+    <div class="cell-value">
+      <span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span>
+    </div>
   </td>
-  <td>
-    <strong>{{ p.insured_name }}</strong>
-    <div class="muted small">{{ p.policy_number }}</div>
+  <td data-label="Segurado / Apólice">
+    <div class="cell-value">
+      <strong>{{ p.insured_name }}</strong>
+      <div class="muted small">{{ p.policy_number }}</div>
+    </div>
   </td>
-  <td>{{ p.installment_number }}</td>
-  <td>
-    {{ p.due_date|datebr }}
-    {% if p.is_overdue %}
-      <div><span class="badge danger">vencida há {{ p.days_overdue }}d</span></div>
-    {% elif p.days_until_due == 0 %}
-      <div><span class="badge warn">vence hoje</span></div>
-    {% elif p.is_due_soon %}
-      <div><span class="badge warn">em {{ p.days_until_due }}d</span></div>
-    {% endif %}
+  <td data-label="Parcela">
+    <div class="cell-value">{{ p.installment_number }}</div>
   </td>
-  <td>
-    {% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}<span class="muted">—</span>{% endif %}
+  <td data-label="Vencimento">
+    <div class="cell-value">
+      <span>{{ p.due_date|datebr }}</span>
+      {% if p.is_overdue %}
+        <div><span class="badge danger">vencida há {{ p.days_overdue }}d</span></div>
+      {% elif p.days_until_due == 0 %}
+        <div><span class="badge warn">vence hoje</span></div>
+      {% elif p.is_due_soon %}
+        <div><span class="badge warn">em {{ p.days_until_due }}d</span></div>
+      {% endif %}
+    </div>
   </td>
-  <td>
+  <td data-label="Valor">
+    <div class="cell-value">
+      {% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}<span class="muted">—</span>{% endif %}
+    </div>
+  </td>
+  <td data-label="Status">
     <select class="status-select status-{{ p.workflow_status.css_class }}"
             name="workflow_status"
+            aria-label="Alterar status de {{ p.insured_name }}"
+            data-previous-value="{{ p.workflow_status.value }}"
+            data-closing-statuses="{{ closing_statuses|default([])|join(',') }}"
+            data-confirm-closing="Alterar status para {status}? A pendência sairá da fila de abertas."
             hx-post="/pendencies/{{ p.id }}/status"
             hx-target="closest tr"
             hx-swap="outerHTML">
@@ -35,21 +51,32 @@
       {% endfor %}
     </select>
   </td>
-  <td>
-    {% if p.action %}<div>{{ p.action|short(50) }}</div>{% endif %}
-    {% if p.new_due_date %}<div class="muted small">novo venc.: {{ p.new_due_date|datebr }}</div>{% endif %}
-    {% if p.deadline %}<div class="muted small">limite: {{ p.deadline|datebr }}</div>{% endif %}
-    {% if p.alerts %}<div><span class="badge info">{{ p.alerts|short(40) }}</span></div>{% endif %}
-    {% if not p.action and not p.deadline and not p.alerts %}<span class="muted">—</span>{% endif %}
+  <td data-label="Ação / Prazo">
+    <div class="cell-value">
+      {% if p.action %}<div>{{ p.action|short(50) }}</div>{% endif %}
+      {% if p.new_due_date %}<div class="muted small">novo venc.: {{ p.new_due_date|datebr }}</div>{% endif %}
+      {% if p.deadline %}<div class="muted small">limite: {{ p.deadline|datebr }}</div>{% endif %}
+      {% if p.alerts %}<div><span class="badge info">{{ p.alerts|short(40) }}</span></div>{% endif %}
+      {% if not p.action and not p.deadline and not p.alerts %}<span class="muted">—</span>{% endif %}
+    </div>
   </td>
-  <td>{{ p.producer or "—" }}</td>
-  <td class="row-actions">
-    <a href="/pendencies/{{ p.id }}">Detalhes</a>
-    {% set boleto_link = p.boleto_url|safe_url %}
-    {% if boleto_link %}
-      <a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">Boleto</a>
-    {% elif p.boleto_code %}
-      <span class="muted small">Boleto {{ p.boleto_code }}</span>
-    {% endif %}
+  <td data-label="Produtor">
+    <div class="cell-value">{{ p.producer or "—" }}</div>
+  </td>
+  <td class="row-actions" data-label="Ações">
+    <div class="cell-value">
+      <a href="/pendencies/{{ p.id }}">Detalhes</a>
+      {% set boleto_link = p.boleto_url|safe_url %}
+      {% if boleto_link %}
+        <a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">Boleto</a>
+      {% elif p.boleto_code %}
+        <span class="muted small">Boleto {{ p.boleto_code }}</span>
+      {% endif %}
+    </div>
   </td>
 </tr>
+{% if toast %}
+{% include "partials/status_toast.html" %}
+{% elif clear_toast %}
+<div id="toast-region" class="toast-region" role="status" aria-live="polite" hx-swap-oob="innerHTML"></div>
+{% endif %}

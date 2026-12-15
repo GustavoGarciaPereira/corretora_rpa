@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from urllib.parse import urlencode
 
 from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
@@ -11,7 +12,12 @@ from corretor.application.dto import (
     InsurerHealth,
     PendencyFilters,
 )
-from corretor.domain.enums import InsurerState, PendencyKind, WorkflowStatus
+from corretor.domain.enums import (
+    CLOSED_STATUSES,
+    InsurerState,
+    PendencyKind,
+    WorkflowStatus,
+)
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
@@ -22,6 +28,17 @@ def filters_from_query(insurer: str, status: str, q: str, kind: str = "") -> Pen
         status=status.strip(),
         q=q.strip(),
         kind=kind.strip(),
+    )
+
+
+def filter_query(filters: PendencyFilters) -> str:
+    return urlencode(
+        {
+            "insurer": filters.insurer_slug,
+            "kind": filters.kind,
+            "status": filters.status,
+            "q": filters.q,
+        }
     )
 
 
@@ -152,6 +169,7 @@ def dashboard_context(
         item for item in health if not filters.insurer_slug or item.slug == filters.insurer_slug
     ]
     scoped_attention = [item for item in scoped_health if item.state.needs_attention]
+    query = filter_query(filters)
     return {
         "request": request,
         "pendencies": store.list_pendencies(filters, today),
@@ -163,7 +181,11 @@ def dashboard_context(
         "attention_breakdown": _attention_breakdown(scoped_health),
         "runs": store.list_runs(6),
         "filters": filters,
+        "filters_query": query,
         "is_filtered": _is_filtered(filters),
+        "export_csv_url": f"/export.csv?{query}",
+        "export_planilha_url": f"/export-planilha.csv?{query}",
+        "closing_statuses": [status.value for status in CLOSED_STATUSES],
         "statuses": list(WorkflowStatus),
         "kinds": list(PendencyKind),
         "today": today,
@@ -198,5 +220,6 @@ def render_dashboard(
         job=job,
     )
     context["renewal_watch"] = renewal_watch or context.get("renewal_watch", [])
+    context["partial"] = partial
     name = "partials/dashboard_content.html" if partial else "dashboard.html"
     return templates.TemplateResponse(request=request, name=name, context=context)

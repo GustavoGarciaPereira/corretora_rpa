@@ -45,19 +45,8 @@
     {% set slug = item.slug %}
     {% set renewal = row.renewal %}
     {% set auto_available = row.auto_available %}
+    {% set needs_renewal = item.state.needs_attention or not row.state_exists %}
     {% include "partials/renewal_status.html" %}
-
-    {% if row.state_exists and renewal.status != 'running' %}
-    <form method="post" action="/sessions/{{ item.slug }}/expire"
-          data-confirm="Remover a conexão salva de {{ item.name }}?">
-      <button class="btn danger" type="submit">
-        Forçar expiração da conexão
-      </button>
-    </form>
-    <span class="muted small">
-      Remove o <code>state.json</code> local para testar a renovação.
-    </span>
-    {% endif %}
 
     <details class="advanced">
       <summary class="small muted">Avançado (estado da conexão e comando manual)</summary>
@@ -73,6 +62,20 @@
         <pre class="command">{{ row.manual_command }}</pre>
         <p class="muted small">{{ row.manual_hint }}</p>
       </details>
+      {% if row.state_exists and renewal.status != 'running' %}
+      <details class="danger-zone">
+        <summary class="small muted">Opções de teste</summary>
+        <form method="post" action="/sessions/{{ item.slug }}/expire"
+              data-confirm="Remover a conexão salva de {{ item.name }}?">
+          <button class="btn danger" type="submit">
+            Forçar expiração da conexão
+          </button>
+        </form>
+        <span class="muted small">
+          Remove o <code>state.json</code> local para testar a renovação.
+        </span>
+      </details>
+      {% endif %}
     </details>
     {% else %}
     <p class="muted small">

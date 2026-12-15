@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set p = detail.view %}
+{% set fv = form_values or {} %}
 {% block title %}{{ p.insured_name }} · {{ app_name }}{% endblock %}
 
 {% block content %}
@@ -18,7 +19,10 @@
 </div>
 
 {% if saved %}
-<div class="flash success">Alterações salvas.</div>
+<div class="flash success" role="status" aria-live="polite">Alterações salvas.</div>
+{% endif %}
+{% if form_error %}
+<div class="flash error" role="alert">{{ form_error }}</div>
 {% endif %}
 
 <div class="detail-grid">
@@ -53,37 +57,38 @@
   <section class="panel">
     <div class="panel-header"><strong>Tratamento</strong></div>
     <form class="panel-body form-grid" method="post" action="/pendencies/{{ p.id }}">
+      {% set selected_status = fv.get('workflow_status') or p.workflow_status.value %}
       <div>
         <label for="workflow_status">Status</label>
         <select id="workflow_status" name="workflow_status">
           {% for status in statuses %}
-          <option value="{{ status.value }}" {% if status == p.workflow_status %}selected{% endif %}>{{ status.label }}</option>
+          <option value="{{ status.value }}" {% if status.value == selected_status %}selected{% endif %}>{{ status.label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
         <label for="assigned_to">Responsável</label>
-        <input id="assigned_to" name="assigned_to" value="{{ p.assigned_to }}" placeholder="Quem está tratando">
+        <input id="assigned_to" name="assigned_to" value="{{ fv.get('assigned_to', p.assigned_to) }}" placeholder="Quem está tratando">
       </div>
       <div class="span-2">
         <label for="action">Ação</label>
-        <input id="action" name="action" value="{{ p.action }}" placeholder="Ex.: enviar parcelas até dia 25">
+        <input id="action" name="action" value="{{ fv.get('action', p.action) }}" placeholder="Ex.: enviar parcelas até dia 25">
       </div>
       <div>
         <label for="action_date">Data da ação</label>
-        <input id="action_date" type="date" name="action_date" value="{{ p.action_date.isoformat() if p.action_date else '' }}">
+        <input id="action_date" type="date" name="action_date" value="{{ fv.get('action_date', p.action_date.isoformat() if p.action_date else '') }}">
       </div>
       <div>
         <label for="new_due_date">Novo vencimento</label>
-        <input id="new_due_date" type="date" name="new_due_date" value="{{ p.new_due_date.isoformat() if p.new_due_date else '' }}">
+        <input id="new_due_date" type="date" name="new_due_date" value="{{ fv.get('new_due_date', p.new_due_date.isoformat() if p.new_due_date else '') }}">
       </div>
       <div>
         <label for="deadline">Data limite</label>
-        <input id="deadline" type="date" name="deadline" value="{{ p.deadline.isoformat() if p.deadline else '' }}">
+        <input id="deadline" type="date" name="deadline" value="{{ fv.get('deadline', p.deadline.isoformat() if p.deadline else '') }}">
       </div>
       <div class="span-2">
         <label for="notes">Observações</label>
-        <textarea id="notes" name="notes" rows="5">{{ detail.notes }}</textarea>
+        <textarea id="notes" name="notes" rows="5">{{ fv.get('notes', detail.notes) }}</textarea>
       </div>
       <div class="span-2 form-actions">
         <button class="btn primary" type="submit">Salvar tratamento</button>

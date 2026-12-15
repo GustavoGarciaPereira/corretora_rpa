@@ -8,14 +8,22 @@
     <p class="muted">Controle de parcelas pendentes no formato operacional.</p>
   </div>
   <div class="actions">
-    <a class="btn primary" href="/export-planilha.csv?insurer={{ filters.insurer_slug }}&kind={{ filters.kind }}&status={{ filters.status }}&q={{ filters.q }}">Exportar planilha</a>
+    <span id="loading" class="htmx-indicator muted">Atualizando…</span>
     <a class="btn" href="/">Ir para o painel</a>
   </div>
 </div>
 
-<form class="filters" method="get" action="/planilha">
+<form id="filters" class="filters"
+      method="get" action="/planilha"
+      hx-get="/planilha"
+      hx-target="#planilha-content"
+      hx-swap="innerHTML"
+      hx-trigger="change"
+      hx-push-url="true"
+      hx-indicator="#loading"
+      hx-sync="#planilha-content:replace">
   <div>
-    <label for="insurer">CIA</label>
+    <label for="insurer">Seguradora</label>
     <select id="insurer" name="insurer">
       <option value="">Todas</option>
       {% for insurer in insurers %}
@@ -46,71 +54,18 @@
   </div>
   <div class="search-field">
     <label for="q">Buscar</label>
-    <input id="q" name="q" value="{{ filters.q }}" placeholder="Segurado, apólice ou seguradora">
+    <input id="q" name="q" value="{{ filters.q }}" placeholder="Segurado, apólice ou seguradora"
+           hx-get="/planilha" hx-trigger="keyup changed delay:400ms"
+           hx-target="#planilha-content" hx-swap="innerHTML"
+           hx-include="#filters" hx-replace-url="true" hx-indicator="#loading">
   </div>
-  <div class="filter-actions">
-    <button class="btn" type="submit">Filtrar</button>
-    {% if is_filtered %}
-    <a class="btn" href="/planilha">Limpar filtros</a>
-    {% endif %}
-  </div>
+  {% set oob_filter_actions = false %}
+  {% include "partials/planilha_filter_actions.html" %}
 </form>
 
 <p class="muted small table-hint">Role horizontalmente para ver todas as colunas.</p>
 
-<section class="panel">
-  <div class="panel-header">
-    <strong>Controle de parcelas pendentes</strong>
-    <span class="muted">{{ pendencies|length }} registro(s)</span>
-  </div>
-  <div class="table-wrap">
-    <table class="data compact planilha-table">
-      <thead>
-        <tr>
-          <th>Data ação</th>
-          <th>CIA</th>
-          <th>Tipo</th>
-          <th>Segurado</th>
-          <th>Ramo</th>
-          <th>Forma pagto</th>
-          <th>Vencimento</th>
-          <th>Parcela pendente</th>
-          <th>Vigência ajustada</th>
-          <th>Ação</th>
-          <th>Produtor</th>
-          <th>Novo venc.</th>
-          <th>Data limite</th>
-          <th>Status</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in pendencies %}
-        <tr class="{% if p.is_overdue %}row-overdue{% endif %}">
-          <td>{{ p.action_date|datebr }}</td>
-          <td>{{ p.insurer_name }}</td>
-          <td><span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span></td>
-          <td>
-            <strong>{{ p.insured_name }}</strong>
-            <div class="muted small">{{ p.policy_number }}</div>
-          </td>
-          <td>{{ p.branch }}</td>
-          <td>{{ p.payment_method or "—" }}</td>
-          <td>{{ p.due_date|datebr }}</td>
-          <td>{{ p.installment_number }}</td>
-          <td>{{ p.adjusted_vigency or "—" }}</td>
-          <td>{{ p.action|short(40) if p.action else "—" }}</td>
-          <td>{{ p.producer or "—" }}</td>
-          <td>{{ p.new_due_date|datebr }}</td>
-          <td>{{ p.deadline|datebr }}</td>
-          <td><span class="badge planilha-{{ p.spreadsheet_status|lower }}">{{ p.spreadsheet_status }}</span></td>
-          <td class="row-actions"><a href="/pendencies/{{ p.id }}">Abrir</a></td>
-        </tr>
-        {% else %}
-        <tr><td colspan="15" class="empty">Nenhum registro encontrado.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+<div id="planilha-content">
+  {% include "partials/planilha_content.html" %}
+</div>
 {% endblock %}

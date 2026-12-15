@@ -249,17 +249,17 @@ def test_filtro_padrao_mostra_abertas_e_permite_historico(settings) -> None:
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "4 registro(s)" in home.text
+        assert "4 registros" in home.text
         assert 'href="/?insurer=demo"' in home.text
         assert "Limpar filtros" not in home.text
 
         closed = client.get("/?status=REGULARIZADA")
         assert closed.status_code == 200
-        assert "1 registro(s)" in closed.text
+        assert "1 registro" in closed.text
         assert "Limpar filtros" in closed.text
 
         everything = client.get("/?status=")
-        assert "5 registro(s)" in everything.text
+        assert "5 registros" in everything.text
 
 
 def test_filtro_htmx_atualiza_url_e_recarrega_pagina_completa(settings) -> None:
@@ -298,7 +298,7 @@ def test_pagina_seguradoras_permite_coleta_manual(settings) -> None:
         assert 'action="/plugins/bradesco/collect"' in page.text
         assert 'action="/plugins/demo/collect"' in page.text
         assert "Coletar agora" in page.text
-        assert "Plugin em descoberta" in page.text
+        assert "Em homologação" in page.text
 
 
 def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
@@ -459,7 +459,7 @@ def test_collect_mostra_coleta_parcial(settings, monkeypatch) -> None:
         response = client.post("/collect")
 
         assert response.status_code == 200
-        assert "1 coleta(s) parcial(is)" in response.text
+        assert "1 coleta parcial" in response.text
 
 
 def test_collect_de_uma_seguradora_mostra_parcial(settings, monkeypatch) -> None:

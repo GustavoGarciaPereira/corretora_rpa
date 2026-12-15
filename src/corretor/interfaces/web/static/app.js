@@ -18,4 +18,69 @@
     },
     true,
   );
+
+  let pendingStatusRowId = null;
+
+  document.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLSelectElement && target.matches("select.status-select")) {
+      target.dataset.previousValue = target.value;
+    }
+  });
+
+  document.addEventListener(
+    "change",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement) || !target.matches("select.status-select")) {
+        return;
+      }
+      const closing = (target.dataset.closingStatuses || "").split(",").filter(Boolean);
+      const previous = target.dataset.previousValue || "";
+      if (closing.includes(target.value)) {
+        const label = target.options[target.selectedIndex]?.text || target.value;
+        const template = target.dataset.confirmClosing || "Alterar status para {status}?";
+        if (!window.confirm(template.replace("{status}", label))) {
+          target.value = previous;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+      }
+      target.dataset.previousValue = target.value;
+    },
+    true,
+  );
+
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    const elt = event.detail?.elt;
+    if (!(elt instanceof Element)) {
+      return;
+    }
+    const select = elt.matches("select.status-select") ? elt : elt.querySelector("select.status-select");
+    if (select) {
+      const row = select.closest("tr[id^='pendency-']");
+      pendingStatusRowId = row ? row.id : null;
+      return;
+    }
+    const trigger = elt.closest("[data-status-row]");
+    if (trigger) {
+      pendingStatusRowId = trigger.dataset.statusRow || null;
+    }
+  });
+
+  document.addEventListener("htmx:afterSwap", () => {
+    if (!pendingStatusRowId) {
+      return;
+    }
+    const row = document.getElementById(pendingStatusRowId);
+    if (!row) {
+      return;
+    }
+    const select = row.querySelector("select.status-select");
+    if (select instanceof HTMLElement) {
+      select.focus();
+      pendingStatusRowId = null;
+    }
+  });
 })();

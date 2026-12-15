@@ -6,9 +6,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from corretor.domain.errors import NotFoundError
 from corretor.infrastructure.config import Settings
@@ -93,9 +95,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.container = container
 
+    def _wants_html(request: Request) -> bool:
+        return "text/html" in request.headers.get("accept", "").lower()
+
+    def _not_found_response(request: Request, detail: str):
+        if not _wants_html(request):
+            return JSONResponse({"detail": detail}, status_code=404)
+        templates = getattr(request.app.state, "templates", None)
+        message = detail if detail and detail not in {"Not Found"} else "Página não encontrada"
+        if templates is None:
+            return HTMLResponse(
+                f"<!doctype html><html lang='pt-BR'><body><h1>{message}</h1>"
+                "<p><a href='/'>Voltar ao painel</a></p></body></html>",
+                status_code=404,
+            )
+        return templates.TemplateResponse(
+            request=request,
+            name="404.html",
+            context={"request": request, "detail": message},
+            status_code=404,
+        )
+
     @app.exception_handler(NotFoundError)
-    async def not_found_handler(_request: Request, exc: NotFoundError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=404)
+    async def not_found_handler(request: Request, exc: NotFoundError):
+        return _not_found_response(request, str(exc))
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404 and _wants_html(request):
+            detail = exc.detail if isinstance(exc.detail, str) else "Página não encontrada"
+            return _not_found_response(request, detail)
+        return await default_http_exception_handler(request, exc)
 
     @app.middleware("http")
     async def reject_cross_origin_state_change(request: Request, call_next):
