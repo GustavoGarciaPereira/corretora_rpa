@@ -123,16 +123,25 @@ def update_status(
     request: Request,
     workflow_status: str = Form(...),
     undo: bool = Form(False),
+    change_reason: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
+    new_status = parse_status(workflow_status)
+    if not undo and new_status is WorkflowStatus.DESCARTADA and not change_reason.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="motivo obrigatório para descartar a pendência",
+        )
     previous = store.get_pendency_detail(pendency_id, container.clock.today())
     if previous is None:
         raise NotFoundError("pendência não encontrada")
     previous_status = previous.view.workflow_status
     view = container.pendency_service(store).update_status(
-        pendency_id, parse_status(workflow_status)
+        pendency_id,
+        new_status,
+        note="" if undo else change_reason.strip(),
     )
     toast = None
     if not undo and view.workflow_status != previous_status:
@@ -141,7 +150,7 @@ def update_status(
             "previous_status": previous_status.value,
             "pendency_id": pendency_id,
         }
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request=request,
         name="partials/row.html",
         context={
@@ -153,3 +162,5 @@ def update_status(
             "clear_toast": bool(undo),
         },
     )
+    response.headers["HX-Trigger-After-Swap"] = "status-changed"
+    return response

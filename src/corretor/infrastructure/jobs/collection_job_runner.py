@@ -52,6 +52,8 @@ class CollectionJobRunner:
     uma solução de transição: a Fase 4 move o coletor para um worker separado.
     """
 
+    MAX_RETAINED_JOBS = 50
+
     def __init__(self, host: CollectionJobHost) -> None:
         self._host = host
         self._lock = threading.Lock()
@@ -60,10 +62,21 @@ class CollectionJobRunner:
         self._thread: threading.Thread | None = None
         self._stopping = threading.Event()
 
+    def _prune(self) -> None:
+        if len(self._jobs) <= self.MAX_RETAINED_JOBS:
+            return
+        for job_id, job in list(self._jobs.items()):
+            if len(self._jobs) <= self.MAX_RETAINED_JOBS:
+                break
+            if job.running or job_id == self._latest_id:
+                continue
+            self._jobs.pop(job_id, None)
+
     def _store(self, job: CollectionJob) -> CollectionJob:
         with self._lock:
             self._jobs[job.id] = job
             self._latest_id = job.id
+            self._prune()
         return job
 
     def _update(self, job_id: str, **changes: object) -> CollectionJob | None:

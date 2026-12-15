@@ -75,6 +75,83 @@ def test_planilha_filtra_por_htmx_e_mantem_acoes_sincronizadas(settings) -> None
         assert "Limpar filtros" in actions.get_text()
 
 
+def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+        monkeypatch.setattr(container, "collect_all", lambda **kwargs: [])
+
+        collect = client.post(
+            "/collect",
+            data={"insurer": "demo", "kind": "PROPOSTA", "status": "VENCIDA", "q": "abc"},
+        )
+        assert collect.status_code == 200
+        collect_soup = BeautifulSoup(collect.text, "html.parser")
+        actions = collect_soup.select_one("#filter-actions")
+        assert actions is not None
+        assert "insurer=demo" in actions.find("a", string="Exportar CSV")["href"]
+        assert "kind=PROPOSTA" in actions.find("a", string="Exportar CSV")["href"]
+        assert "status=VENCIDA" in actions.find("a", string="Exportar CSV")["href"]
+        assert "q=abc" in actions.find("a", string="Exportar CSV")["href"]
+        assert not collect_soup.select("tr[id^='pendency-']")
+
+        overdue = client.post(
+            "/mark-overdue",
+            data={"insurer": "bradesco", "kind": "", "status": "VENCIDA", "q": "x"},
+        )
+        assert overdue.status_code == 200
+        overdue_soup = BeautifulSoup(overdue.text, "html.parser")
+        actions = overdue_soup.select_one("#filter-actions")
+        assert actions is not None
+        export_href = actions.find("a", string="Exportar CSV")["href"]
+        assert "insurer=bradesco" in export_href
+        assert "status=VENCIDA" in export_href
+        assert "q=x" in export_href
+        assert not overdue_soup.select("tr[id^='pendency-']")
+
+
+def test_status_inline_descartada_exige_motivo_e_registra_historico(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+        target = _first_pendency(app)
+
+        denied = client.post(
+            f"/pendencies/{target.id}/status",
+            data={"workflow_status": WorkflowStatus.DESCARTADA.value},
+        )
+        assert denied.status_code == 400
+        assert "motivo obrigatório" in denied.text
+        with container.session() as store:
+            detail = store.get_pendency_detail(target.id, container.clock.today())
+            assert detail is not None
+            assert detail.view.workflow_status is target.workflow_status
+
+        accepted = client.post(
+            f"/pendencies/{target.id}/status",
+            data={
+                "workflow_status": WorkflowStatus.DESCARTADA.value,
+                "change_reason": "Cliente sem interesse",
+            },
+        )
+        assert accepted.status_code == 200
+        assert accepted.headers["HX-Trigger-After-Swap"] == "status-changed"
+        with container.session() as store:
+            detail = store.get_pendency_detail(target.id, container.clock.today())
+            assert detail is not None
+            assert detail.view.workflow_status is WorkflowStatus.DESCARTADA
+            assert detail.events[0].note == "Cliente sem interesse"
+
+        page = client.get("/", params={"status": ""})
+        soup = BeautifulSoup(page.text, "html.parser")
+        select = soup.select_one(f"#pendency-{target.id} select.status-select")
+        assert select is not None
+        assert select.get("data-reason-input") == f"reason-{target.id}"
+        assert soup.select_one(f"#reason-{target.id}") is not None
+
+
 def test_busca_vazia_com_seguradora_em_atencao_mostra_filtro_e_aviso_separado(settings) -> None:
     app = create_app(settings)
     with TestClient(app) as client:
@@ -209,9 +286,12 @@ def test_seguradoras_usa_linguagem_operacional_e_esconde_detalhes_tecnicos(setti
     production = settings.model_copy(update={"environment": "production"})
     prod_app = create_app(production)
     with TestClient(prod_app) as client:
+        with prod_app.state.container.session() as store:
+            store.create_insurer("demo", "Seguradora Demo", "demo")
         page = client.get("/plugins")
         assert page.status_code == 200
         assert "Seguradora Demo" not in page.text
+        assert "sem integração" not in page.text
 
 
 def test_conexoes_esconde_teste_em_avancado_e_so_destaca_login_quando_necessario(

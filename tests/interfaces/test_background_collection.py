@@ -103,6 +103,20 @@ def test_status_de_job_inexistente_retorna_404(settings) -> None:
         assert response.status_code == 404
 
 
+def test_polling_de_job_perdido_encerra_sem_loop(settings) -> None:
+    app = create_app(_async_settings(settings))
+    with TestClient(app) as client:
+        response = client.get(
+            "/collection/status/inexistente",
+            headers={"HX-Request": "true"},
+        )
+        assert response.status_code == 200
+        assert "Atualização não encontrada" in response.text
+        assert "Recarregar painel" in response.text
+        assert "hx-get" not in response.text
+        assert "hx-trigger" not in response.text
+
+
 def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
     app = create_app(_async_settings(settings))
     with TestClient(app) as client:

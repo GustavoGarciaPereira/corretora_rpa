@@ -9,14 +9,14 @@
   </div>
   <div class="actions">
     <form hx-post="/collect" hx-target="#dashboard-content" hx-swap="innerHTML"
-          hx-indicator="#loading" hx-sync="#dashboard-content:replace">
+          hx-include="#filters" hx-indicator="#loading" hx-sync="#dashboard-content:replace">
       <button class="btn primary" type="submit">Atualizar dados</button>
     </form>
     <form hx-post="/mark-overdue" hx-target="#dashboard-content" hx-swap="innerHTML"
-          hx-indicator="#loading" hx-sync="#dashboard-content:replace">
+          hx-include="#filters" hx-indicator="#loading" hx-sync="#dashboard-content:replace">
       <button class="btn" type="submit">Atualizar vencidas</button>
     </form>
-    <span id="loading" class="htmx-indicator muted">Atualizando…</span>
+    <span id="loading" class="htmx-indicator muted" role="status">Atualizando…</span>
   </div>
 </div>
 
@@ -71,7 +71,7 @@
 
 <div id="dashboard-content"
      hx-get="/dashboard"
-     hx-trigger="collection-finished from:body"
+     hx-trigger="collection-finished from:body, status-changed from:body"
      hx-target="this"
      hx-swap="innerHTML"
      hx-include="#filters"

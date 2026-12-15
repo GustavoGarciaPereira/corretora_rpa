@@ -43,13 +43,16 @@
             data-previous-value="{{ p.workflow_status.value }}"
             data-closing-statuses="{{ closing_statuses|default([])|join(',') }}"
             data-confirm-closing="Alterar status para {status}? A pendência sairá da fila de abertas."
+            data-reason-input="reason-{{ p.id }}"
             hx-post="/pendencies/{{ p.id }}/status"
+            hx-include="#reason-{{ p.id }}"
             hx-target="closest tr"
             hx-swap="outerHTML">
       {% for status in statuses %}
       <option value="{{ status.value }}" {% if status == p.workflow_status %}selected{% endif %}>{{ status.label }}</option>
       {% endfor %}
     </select>
+    <input type="hidden" name="change_reason" id="reason-{{ p.id }}" value="">
   </td>
   <td data-label="Ação / Prazo">
     <div class="cell-value">

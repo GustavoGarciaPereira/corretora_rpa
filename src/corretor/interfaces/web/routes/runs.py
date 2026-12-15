@@ -4,7 +4,7 @@ from datetime import timedelta
 from math import ceil
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -45,15 +45,15 @@ def runs(
     insurer: str = "",
     status: str = "",
     period: str = "",
-    page: int = 1,
+    page: str = "1",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
     insurer = insurer.strip()
     status = status.strip().upper()
-    if status and status not in VALID_RUN_STATUSES:
-        raise HTTPException(status_code=400, detail="Status de coleta inválido")
+    if status not in VALID_RUN_STATUSES:
+        status = ""
     valid_periods = {key for key, _label in PERIOD_OPTIONS}
     period = period.strip()
     if period not in valid_periods:
@@ -62,7 +62,11 @@ def runs(
     filters = RunFilters(insurer_slug=insurer, status=status, started_after=started_after)
     total = store.count_runs(filters)
     total_pages = max(1, ceil(total / PAGE_SIZE)) if total else 1
-    page = max(1, min(page, total_pages))
+    try:
+        page_number = int(str(page).strip())
+    except ValueError:
+        page_number = 1
+    page = max(1, min(page_number, total_pages))
     offset = (page - 1) * PAGE_SIZE
     run_rows = store.list_runs(PAGE_SIZE, offset=offset, filters=filters)
     is_partial = request.headers.get("HX-Request") == "true"

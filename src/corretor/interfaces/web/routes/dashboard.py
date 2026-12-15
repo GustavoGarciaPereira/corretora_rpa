@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -61,11 +61,16 @@ def dashboard_partial(
 def collect_now(
     request: Request,
     auto_renew: bool = True,
+    insurer: str = Form(""),
+    status: str = Form(OPEN_FILTER),
+    q: str = Form(""),
+    kind: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
+    filters = filters_from_query(insurer, status, q, kind)
     if container.settings.background_collection_enabled:
         job = container.jobs.submit_all(include_discovery=True, auto_renew=auto_renew)
         return render_dashboard(
@@ -73,7 +78,7 @@ def collect_now(
             request,
             store,
             container,
-            filters_from_query("", OPEN_FILTER, ""),
+            filters,
             partial=True,
             job=job,
         )
@@ -139,7 +144,7 @@ def collect_now(
         request,
         store,
         container,
-        filters_from_query("", OPEN_FILTER, ""),
+        filters,
         partial=True,
         message=message,
         message_kind=kind,
@@ -152,11 +157,16 @@ def collect_one(
     slug: str,
     request: Request,
     auto_renew: bool = True,
+    insurer: str = Form(""),
+    status: str = Form(OPEN_FILTER),
+    q: str = Form(""),
+    kind: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
+    filters = filters_from_query(insurer, status, q, kind)
     if container.settings.background_collection_enabled:
         manifest = next(
             (item for item in container.plugins.manifests() if item.slug == slug),
@@ -170,7 +180,7 @@ def collect_one(
             request,
             store,
             container,
-            filters_from_query("", OPEN_FILTER, ""),
+            filters,
             partial=True,
             job=job,
         )
@@ -185,7 +195,7 @@ def collect_one(
             request,
             store,
             container,
-            filters_from_query("", OPEN_FILTER, ""),
+            filters,
             partial=True,
             message=f"Já existe uma coleta em andamento para {slug}. Aguarde a conclusão.",
             message_kind="warning",
@@ -212,7 +222,7 @@ def collect_one(
         request,
         store,
         container,
-        filters_from_query("", OPEN_FILTER, ""),
+        filters,
         partial=True,
         message=message,
         message_kind=kind,
@@ -223,10 +233,15 @@ def collect_one(
 @router.post("/mark-overdue", response_class=HTMLResponse)
 def mark_overdue(
     request: Request,
+    insurer: str = Form(""),
+    status: str = Form(OPEN_FILTER),
+    q: str = Form(""),
+    kind: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
+    filters = filters_from_query(insurer, status, q, kind)
     count = container.pendency_service(store).mark_overdue()
     message = (
         f"{plural(count, 'pendência marcada como vencida', 'pendências marcadas como vencidas')}."
@@ -238,7 +253,7 @@ def mark_overdue(
         request,
         store,
         container,
-        filters_from_query("", OPEN_FILTER, ""),
+        filters,
         partial=True,
         message=message,
         message_kind="success",

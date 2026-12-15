@@ -68,6 +68,17 @@ def test_tabelas_operacionais_tem_caption_e_labels_para_cards_mobile() -> None:
         assert caption.get_text(strip=True), name
 
 
+def test_acoes_do_dashboard_incluem_filtros_e_status_dispara_refresh() -> None:
+    dashboard = (TEMPLATES / "dashboard.html").read_text(encoding="utf-8")
+    content = (TEMPLATES / "partials" / "dashboard_content.html").read_text(encoding="utf-8")
+    watch = (TEMPLATES / "partials" / "renewal_watch_status.html").read_text(encoding="utf-8")
+    assert dashboard.count('hx-include="#filters"') >= 3
+    assert 'hx-post="/collect/{{ item.slug }}"' in content
+    assert 'hx-include="#filters"' in content
+    assert 'hx-include="#filters"' in watch
+    assert 'hx-trigger="collection-finished from:body, status-changed from:body"' in dashboard
+
+
 def test_planilha_tem_colunas_fixas_e_wrapper_proprio() -> None:
     soup = BeautifulSoup(
         (TEMPLATES / "partials" / "planilha_content.html").read_text(encoding="utf-8"),

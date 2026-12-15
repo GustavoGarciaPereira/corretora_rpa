@@ -34,7 +34,7 @@
         <a class="btn primary" href="/sessions">Reconectar</a>
         {% endif %}
         <form hx-post="/collect/{{ item.slug }}" hx-target="#dashboard-content"
-              hx-swap="innerHTML" hx-indicator="#loading">
+              hx-swap="innerHTML" hx-include="#filters" hx-indicator="#loading">
           <button class="btn {% if not item.needs_session %}primary{% endif %}" type="submit">
             {{ item.retry_label }}
           </button>

@@ -24,12 +24,18 @@ class PendencyService:
             raise NotFoundError("pendência não encontrada")
         return detail
 
-    def update_status(self, pendency_id: int, status: WorkflowStatus) -> PendencyView:
+    def update_status(
+        self,
+        pendency_id: int,
+        status: WorkflowStatus,
+        note: str = "",
+    ) -> PendencyView:
         view = self.store.update_status(
             pendency_id=pendency_id,
             status=status,
             now=self.clock.now(),
             today=self.clock.today(),
+            note=note,
         )
         if view is None:
             raise NotFoundError("pendência não encontrada")

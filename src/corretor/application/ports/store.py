@@ -82,6 +82,7 @@ class Store(Protocol):
         status: WorkflowStatus,
         now: datetime,
         today: date,
+        note: str = "",
     ) -> PendencyView | None: ...
 
     def mark_overdue(self, today: date, now: datetime) -> int: ...

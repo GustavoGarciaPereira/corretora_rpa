@@ -19,10 +19,19 @@ def collection_status(
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
+    collection_mode = "plugins" if mode == "plugins" else "dashboard"
     job = container.jobs.get(job_id)
     if job is None:
+        if request.headers.get("HX-Request") == "true":
+            response = templates.TemplateResponse(
+                request=request,
+                name="partials/collection_status_missing.html",
+                context={"request": request, "mode": collection_mode},
+            )
+            if collection_mode == "plugins":
+                response.headers["HX-Refresh"] = "true"
+            return response
         raise HTTPException(status_code=404, detail="atualização não encontrada")
-    collection_mode = "plugins" if mode == "plugins" else "dashboard"
     response = templates.TemplateResponse(
         request=request,
         name="partials/collection_status.html",

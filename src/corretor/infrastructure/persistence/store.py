@@ -674,6 +674,7 @@ class SqlAlchemyStore:
         status: WorkflowStatus,
         now: datetime,
         today: date,
+        note: str = "",
     ) -> PendencyView | None:
         pendency = self.session.get(PendencyModel, pendency_id)
         if pendency is None:
@@ -686,7 +687,7 @@ class SqlAlchemyStore:
                 pendency.id,
                 old_status,
                 status,
-                f"Status alterado de {old_status.label} para {status.label}",
+                note or f"Status alterado de {old_status.label} para {status.label}",
                 now,
             )
             self.session.commit()

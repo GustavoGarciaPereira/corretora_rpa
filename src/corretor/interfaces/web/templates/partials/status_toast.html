@@ -3,8 +3,7 @@
     <span>{{ toast.message }}</span>
     <button class="btn-link" type="button"
             hx-post="/pendencies/{{ toast.pendency_id }}/status"
-            hx-target="#pendency-{{ toast.pendency_id }}"
-            hx-swap="outerHTML"
+            hx-swap="none"
             data-status-row="pendency-{{ toast.pendency_id }}"
             hx-vals='{"workflow_status": "{{ toast.previous_status }}", "undo": "1"}'>
       Desfazer

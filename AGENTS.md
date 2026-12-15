@@ -494,6 +494,19 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Atualização de status na linha via `hx-post` + swap da `<tr>`, com
   `aria-label`, confirmação para status que fecham a pendência, toast com
   **Desfazer** (`hx-swap-oob` em `#toast-region`) e restauração de foco.
+  A resposta dispara `HX-Trigger-After-Swap: status-changed` para o Painel
+  recarregar tabela/resumo preservando filtros; `Descartada` na linha pede
+  motivo (obrigatório no servidor e registrado no histórico) e o Desfazer usa
+  `hx-swap="none"` para funcionar mesmo quando a linha saiu do filtro.
+- Ações do Painel (`Atualizar dados`, `Atualizar vencidas`, `Tentar novamente`
+  e repetição pós-reconexão) enviam `hx-include="#filters"` e preservam os
+  filtros ativos nas respostas e no link de exportação.
+- Polling de `/collection/status/{job_id}` para job inexistente (ex.: restart)
+  devolve partial terminal 200 sem `hx-get`/`hx-trigger` para encerrar o loop;
+  o runner mantém no máximo 50 jobs em memória.
+- `/runs` ignora status/período inválidos e faz fallback de `page` não inteiro
+  para 1; `/plugins` calcula órfãos usando todos os manifests (demo oculto em
+  produção não vira falso aviso “sem integração”).
 - Página de detalhe da pendência: campos preenchidos primeiro, campos vazios
   em “Ver campos vazios”, `ID externo` em “Detalhes técnicos”, ajuda de status
   e **“Motivo da alteração”** obrigatório ao escolher `Descartada` (validado no

@@ -25,13 +25,14 @@ def _plugins_context(
     job_id: str = "",
 ) -> dict:
     health = store.list_insurer_health(container.stale_before())
+    all_manifests = container.plugins.manifests()
+    manifest_slugs = {manifest.slug for manifest in all_manifests}
+    orphan_insurers = [item for item in health if item.slug not in manifest_slugs]
     manifests = [
         manifest
-        for manifest in container.plugins.manifests()
+        for manifest in all_manifests
         if container.settings.environment == "development" or manifest.slug != "demo"
     ]
-    manifest_slugs = {manifest.slug for manifest in manifests}
-    orphan_insurers = [item for item in health if item.slug not in manifest_slugs]
     job = container.jobs.get(job_id) if job_id else visible_job(container)
     return {
         "request": request,

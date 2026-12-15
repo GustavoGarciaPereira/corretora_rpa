@@ -161,6 +161,26 @@ def test_runner_respeita_auto_renew_false() -> None:
         runner.shutdown()
 
 
+def test_runner_descarta_jobs_antigos_e_preserva_os_recentes(monkeypatch) -> None:
+    host = FakeHost([("alfa", "Alfa")])
+    runner = CollectionJobRunner(host)
+    monkeypatch.setattr(runner, "MAX_RETAINED_JOBS", 3)
+    try:
+        ids = []
+        for _ in range(6):
+            job = runner.submit_one("alfa", name="Alfa")
+            finished = runner.wait(job.id, timeout=5)
+            assert finished is not None
+            ids.append(job.id)
+
+        kept = [job_id for job_id in ids if runner.get(job_id) is not None]
+        assert ids[-1] in kept
+        assert len(kept) <= 3
+        assert ids[0] not in kept
+    finally:
+        runner.shutdown()
+
+
 def test_runner_converte_excecao_em_resultado_falho() -> None:
     class BrokenHost(FakeHost):
         def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):

@@ -153,5 +153,13 @@ def test_coletas_pagina_e_preserva_filtros(settings) -> None:
         assert len(clamped_soup.select("#runs-content table.data tbody tr")) == 5
         assert "Página 2 de 2" in clamped.text
 
-        invalid = client.get("/runs", params={"status": "INVALIDO"})
-        assert invalid.status_code == 400
+        invalid_status = client.get("/runs", params={"status": "INVALIDO"})
+        assert invalid_status.status_code == 200
+        invalid_soup = BeautifulSoup(invalid_status.text, "html.parser")
+        assert len(invalid_soup.select("#runs-content table.data tbody tr")) == 20
+
+        invalid_page = client.get("/runs", params={"page": "abc"})
+        assert invalid_page.status_code == 200
+        invalid_page_soup = BeautifulSoup(invalid_page.text, "html.parser")
+        assert len(invalid_page_soup.select("#runs-content table.data tbody tr")) == 20
+        assert "Página 1 de" in invalid_page.text

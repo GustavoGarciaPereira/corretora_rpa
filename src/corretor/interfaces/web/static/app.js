@@ -20,6 +20,7 @@
   );
 
   let pendingStatusRowId = null;
+  let focusAfterRefreshRowId = null;
 
   document.addEventListener("focusin", (event) => {
     const target = event.target;
@@ -37,14 +38,36 @@
       }
       const closing = (target.dataset.closingStatuses || "").split(",").filter(Boolean);
       const previous = target.dataset.previousValue || "";
-      if (closing.includes(target.value)) {
-        const label = target.options[target.selectedIndex]?.text || target.value;
-        const template = target.dataset.confirmClosing || "Alterar status para {status}?";
-        if (!window.confirm(template.replace("{status}", label))) {
+      const reasonField = target.dataset.reasonInput
+        ? document.getElementById(target.dataset.reasonInput)
+        : null;
+      if (target.value === "DESCARTADA") {
+        const reason = window.prompt("Descartar a pendência? Informe o motivo:");
+        if (reason === null || !reason.trim()) {
           target.value = previous;
+          if (reasonField instanceof HTMLInputElement) {
+            reasonField.value = "";
+          }
           event.preventDefault();
           event.stopImmediatePropagation();
           return;
+        }
+        if (reasonField instanceof HTMLInputElement) {
+          reasonField.value = reason.trim();
+        }
+      } else {
+        if (reasonField instanceof HTMLInputElement) {
+          reasonField.value = "";
+        }
+        if (closing.includes(target.value)) {
+          const label = target.options[target.selectedIndex]?.text || target.value;
+          const template = target.dataset.confirmClosing || "Alterar status para {status}?";
+          if (!window.confirm(template.replace("{status}", label))) {
+            target.value = previous;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+          }
         }
       }
       target.dataset.previousValue = target.value;
@@ -69,7 +92,30 @@
     }
   });
 
-  document.addEventListener("htmx:afterSwap", () => {
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const target = event.detail?.target;
+    if (target instanceof Element && target.id === "dashboard-content") {
+      const rowId = focusAfterRefreshRowId || pendingStatusRowId;
+      if (!rowId) {
+        return;
+      }
+      const refreshedRow = document.getElementById(rowId);
+      const refreshedSelect = refreshedRow?.querySelector("select.status-select");
+      if (refreshedSelect instanceof HTMLElement) {
+        refreshedSelect.focus();
+      } else {
+        const undo = document.querySelector("#toast-region button");
+        const fallback = document.querySelector("#filters select");
+        if (undo instanceof HTMLElement) {
+          undo.focus();
+        } else if (fallback instanceof HTMLElement) {
+          fallback.focus();
+        }
+      }
+      focusAfterRefreshRowId = null;
+      pendingStatusRowId = null;
+      return;
+    }
     if (!pendingStatusRowId) {
       return;
     }
@@ -80,6 +126,7 @@
     const select = row.querySelector("select.status-select");
     if (select instanceof HTMLElement) {
       select.focus();
+      focusAfterRefreshRowId = pendingStatusRowId;
       pendingStatusRowId = null;
     }
   });
