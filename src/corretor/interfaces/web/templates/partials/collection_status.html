@@ -9,7 +9,9 @@
      hx-swap="outerHTML"
      hx-disinherit="hx-include"
      {% endif %}
-     aria-live="polite">
+     role="status"
+     aria-live="polite"
+     {% if job.running %}aria-busy="true"{% endif %}>
   {% if job.running %}
   <div class="status-line">
     <span class="spinner" aria-hidden="true"></span>

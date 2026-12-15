@@ -494,8 +494,18 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Atualização de status na linha via `hx-post` + swap da `<tr>`, com
   `aria-label`, confirmação para status que fecham a pendência, toast com
   **Desfazer** (`hx-swap-oob` em `#toast-region`) e restauração de foco.
-- Página de detalhe da pendência com formulário completo e histórico de eventos;
-  erro de validação aparece inline (HTTP 400) preservando os valores digitados.
+- Página de detalhe da pendência: campos preenchidos primeiro, campos vazios
+  em “Ver campos vazios”, `ID externo` em “Detalhes técnicos”, ajuda de status
+  e **“Motivo da alteração”** obrigatório ao escolher `Descartada` (validado no
+  browser e no servidor, registrado no histórico). Aviso de alterações não
+  salvas (`beforeunload` + indicador) e barra de salvar fixa no mobile.
+  Erro de validação aparece inline (HTTP 400) preservando os valores digitados.
+- Planilha em largura total (`container-wide`) e densidade compacta, com
+  cabeçalho, primeira coluna (“Data ação”) e coluna “Abrir” fixos na rolagem
+  horizontal.
+- Coletas (`/runs`): filtros por seguradora, status e período via HTMX (ações
+  sincronizadas por OOB), paginação de 20 por página preservando filtros,
+  coluna de duração e detalhe do erro expansível; tabela em cards no mobile.
 - Exportação CSV com os filtros atuais. Filtros do Painel e da Planilha usam
   HTMX e atualizam também as ações (`#filter-actions` /
   `#planilha-filter-actions` via OOB), inclusive “Limpar filtros” e o link de

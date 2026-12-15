@@ -25,46 +25,78 @@
 <div class="flash error" role="alert">{{ form_error }}</div>
 {% endif %}
 
+{% set boleto_link = p.boleto_url|safe_url %}
+{% set has_boleto = boleto_link or p.boleto_code %}
 <div class="detail-grid">
   <section class="panel">
     <div class="panel-header"><strong>Dados da parcela</strong></div>
-    <div class="panel-body detail-list">
-      <div><span>Tipo</span><strong>{{ p.kind.label }}</strong></div>
-      <div><span>Seguradora</span><strong>{{ p.insurer_name }}</strong></div>
-      <div><span>Apólice/Proposta</span><strong>{{ p.policy_number }}</strong></div>
-      <div><span>Ramo</span><strong>{{ p.branch }}</strong></div>
-      <div><span>Parcela</span><strong>{{ p.installment_number }}</strong></div>
-      <div><span>Vencimento</span><strong>{{ p.due_date|datebr }}</strong></div>
-      <div><span>Valor</span><strong>{% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}—{% endif %}</strong></div>
-      <div><span>Produtor</span><strong>{{ p.producer or "—" }}</strong></div>
-      <div><span>Forma de pagamento</span><strong>{{ p.payment_method or "—" }}</strong></div>
-      <div><span>Vigência ajustada</span><strong>{{ p.adjusted_vigency or "—" }}</strong></div>
-      <div><span>Status no portal</span><strong>{{ p.insurer_status or "—" }}</strong></div>
-      <div><span>Data da ação</span><strong>{{ p.action_date|datebr }}</strong></div>
-      <div><span>Data limite</span><strong>{{ p.deadline|datebr }}</strong></div>
-      <div><span>Boleto</span><strong>
-        {% set boleto_link = p.boleto_url|safe_url %}
-        {% if boleto_link %}<a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">abrir</a>
-        {% else %}{{ p.boleto_code or "—" }}{% endif %}
-      </strong></div>
-      <div><span>ID externo</span><strong>{{ p.external_id or "—" }}</strong></div>
-      {% if p.alerts %}
-      <div class="span-2"><span>Alertas</span><strong>{{ p.alerts }}</strong></div>
+    <div class="panel-body">
+      <div class="detail-list">
+        <div><span>Tipo</span><strong>{{ p.kind.label }}</strong></div>
+        <div><span>Seguradora</span><strong>{{ p.insurer_name }}</strong></div>
+        <div><span>Apólice/Proposta</span><strong>{{ p.policy_number }}</strong></div>
+        <div><span>Ramo</span><strong>{{ p.branch }}</strong></div>
+        <div><span>Parcela</span><strong>{{ p.installment_number }}</strong></div>
+        <div><span>Vencimento</span><strong>{{ p.due_date|datebr }}</strong></div>
+        <div><span>Valor</span><strong>{% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}—{% endif %}</strong></div>
+        {% if p.producer %}<div><span>Produtor</span><strong>{{ p.producer }}</strong></div>{% endif %}
+        {% if p.payment_method %}<div><span>Forma de pagamento</span><strong>{{ p.payment_method }}</strong></div>{% endif %}
+        {% if p.adjusted_vigency %}<div><span>Vigência ajustada</span><strong>{{ p.adjusted_vigency }}</strong></div>{% endif %}
+        {% if p.insurer_status %}<div><span>Status no portal</span><strong>{{ p.insurer_status }}</strong></div>{% endif %}
+        {% if p.action_date %}<div><span>Data da ação</span><strong>{{ p.action_date|datebr }}</strong></div>{% endif %}
+        {% if p.deadline %}<div><span>Data limite</span><strong>{{ p.deadline|datebr }}</strong></div>{% endif %}
+        {% if has_boleto %}
+        <div><span>Boleto</span><strong>
+          {% if boleto_link %}<a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">abrir</a>
+          {% else %}{{ p.boleto_code }}{% endif %}
+        </strong></div>
+        {% endif %}
+        {% if p.alerts %}
+        <div class="span-2"><span>Alertas</span><strong>{{ p.alerts }}</strong></div>
+        {% endif %}
+      </div>
+
+      {% set has_empty_fields = not p.producer or not p.payment_method or not p.adjusted_vigency or not p.insurer_status or not p.action_date or not p.deadline or not has_boleto %}
+      {% if has_empty_fields %}
+      <details class="advanced empty-fields">
+        <summary class="small muted">Ver campos vazios</summary>
+        <div class="detail-list">
+          {% if not p.producer %}<div><span>Produtor</span><strong>—</strong></div>{% endif %}
+          {% if not p.payment_method %}<div><span>Forma de pagamento</span><strong>—</strong></div>{% endif %}
+          {% if not p.adjusted_vigency %}<div><span>Vigência ajustada</span><strong>—</strong></div>{% endif %}
+          {% if not p.insurer_status %}<div><span>Status no portal</span><strong>—</strong></div>{% endif %}
+          {% if not p.action_date %}<div><span>Data da ação</span><strong>—</strong></div>{% endif %}
+          {% if not p.deadline %}<div><span>Data limite</span><strong>—</strong></div>{% endif %}
+          {% if not has_boleto %}<div><span>Boleto</span><strong>—</strong></div>{% endif %}
+        </div>
+      </details>
       {% endif %}
+
+      <details class="advanced technical-details">
+        <summary class="small muted">Detalhes técnicos</summary>
+        <div class="detail-list">
+          <div><span>ID externo</span><strong>{{ p.external_id or "—" }}</strong></div>
+        </div>
+      </details>
     </div>
   </section>
 
   <section class="panel">
     <div class="panel-header"><strong>Tratamento</strong></div>
-    <form class="panel-body form-grid" method="post" action="/pendencies/{{ p.id }}">
+    <form id="pendency-form" class="panel-body form-grid" method="post"
+          action="/pendencies/{{ p.id }}" data-dirty-check>
       {% set selected_status = fv.get('workflow_status') or p.workflow_status.value %}
       <div>
         <label for="workflow_status">Status</label>
-        <select id="workflow_status" name="workflow_status">
+        <select id="workflow_status" name="workflow_status" aria-describedby="status-help">
           {% for status in statuses %}
           <option value="{{ status.value }}" {% if status.value == selected_status %}selected{% endif %}>{{ status.label }}</option>
           {% endfor %}
         </select>
+        <p id="status-help" class="muted small field-help">
+          Abertos ficam na fila; Regularizada, Vencida e Descartada saem da fila.
+          Descartar exige motivo.
+        </p>
       </div>
       <div>
         <label for="assigned_to">Responsável</label>
@@ -90,7 +122,19 @@
         <label for="notes">Observações</label>
         <textarea id="notes" name="notes" rows="5">{{ fv.get('notes', detail.notes) }}</textarea>
       </div>
-      <div class="span-2 form-actions">
+      <div class="span-2">
+        <label for="change_reason">Motivo da alteração</label>
+        <textarea id="change_reason" name="change_reason" rows="2"
+                  placeholder="Obrigatório ao descartar; opcional nos demais status"
+                  aria-describedby="change-reason-help">{{ fv.get('change_reason', '') }}</textarea>
+        <p id="change-reason-help" class="muted small field-help">
+          Opcional; fica registrado no histórico.
+        </p>
+      </div>
+      <div class="span-2 form-actions sticky-save">
+        <p id="unsaved-warning" class="muted small unsaved-warning" hidden role="status">
+          Alterações não salvas.
+        </p>
         <button class="btn primary" type="submit">Salvar tratamento</button>
       </div>
     </form>

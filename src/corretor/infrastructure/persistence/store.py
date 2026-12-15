@@ -14,6 +14,7 @@ from corretor.application.dto import (
     PendencyFilters,
     PendencyUpdate,
     PendencyView,
+    RunFilters,
     RunView,
     Summary,
 )
@@ -44,6 +45,19 @@ from .models import (
 )
 
 OPEN_VALUES = tuple(status.value for status in OPEN_STATUSES)
+
+
+def _run_conditions(filters: RunFilters | None) -> list:
+    if filters is None:
+        return []
+    conditions: list = []
+    if filters.insurer_slug:
+        conditions.append(InsurerModel.slug == filters.insurer_slug)
+    if filters.status:
+        conditions.append(CollectionRunModel.status == filters.status)
+    if filters.started_after is not None:
+        conditions.append(CollectionRunModel.started_at >= filters.started_after)
+    return conditions
 
 
 def _scope_conditions(filters: PendencyFilters) -> list:
@@ -706,13 +720,24 @@ class SqlAlchemyStore:
             self.session.commit()
         return len(rows)
 
-    def list_runs(self, limit: int = 20) -> list[RunView]:
-        rows = self.session.execute(
+    def list_runs(
+        self,
+        limit: int = 20,
+        *,
+        offset: int = 0,
+        filters: RunFilters | None = None,
+    ) -> list[RunView]:
+        statement = (
             select(CollectionRunModel, InsurerModel)
             .join(InsurerModel, InsurerModel.id == CollectionRunModel.insurer_id)
-            .order_by(CollectionRunModel.started_at.desc())
+            .order_by(CollectionRunModel.started_at.desc(), CollectionRunModel.id.desc())
+            .offset(max(0, offset))
             .limit(limit)
-        ).all()
+        )
+        conditions = _run_conditions(filters)
+        if conditions:
+            statement = statement.where(*conditions)
+        rows = self.session.execute(statement).all()
         return [
             RunView(
                 id=run.id,
@@ -728,6 +753,15 @@ class SqlAlchemyStore:
             )
             for run, insurer in rows
         ]
+
+    def count_runs(self, filters: RunFilters | None = None) -> int:
+        statement = select(func.count(CollectionRunModel.id)).join(
+            InsurerModel, InsurerModel.id == CollectionRunModel.insurer_id
+        )
+        conditions = _run_conditions(filters)
+        if conditions:
+            statement = statement.where(*conditions)
+        return int(self.session.scalar(statement) or 0)
 
     def list_insurer_health(self, stale_before: datetime) -> list[InsurerHealth]:
         insurers = self.session.scalars(select(InsurerModel).order_by(InsurerModel.name)).all()

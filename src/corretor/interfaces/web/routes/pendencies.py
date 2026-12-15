@@ -69,6 +69,7 @@ def update(
     deadline: str = Form(""),
     assigned_to: str = Form(""),
     notes: str = Form(""),
+    change_reason: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
@@ -81,6 +82,7 @@ def update(
         "deadline": deadline,
         "assigned_to": assigned_to,
         "notes": notes,
+        "change_reason": change_reason,
     }
     try:
         update_data = PendencyUpdate(
@@ -92,6 +94,11 @@ def update(
             assigned_to=assigned_to.strip(),
             notes=notes.strip(),
         )
+        if update_data.workflow_status is WorkflowStatus.DESCARTADA and not change_reason.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="motivo obrigatório para descartar a pendência",
+            )
     except HTTPException as exc:
         detail_data = store.get_pendency_detail(pendency_id, container.clock.today())
         if detail_data is None:
@@ -106,7 +113,7 @@ def update(
         response.status_code = 400
         return response
     service = container.pendency_service(store)
-    service.update(pendency_id, update_data, note="")
+    service.update(pendency_id, update_data, note=change_reason.strip())
     return RedirectResponse(url=f"/pendencies/{pendency_id}?saved=1", status_code=303)
 
 

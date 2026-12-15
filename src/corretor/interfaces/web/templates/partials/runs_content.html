@@ -1,0 +1,28 @@
+<section class="panel">
+  <div class="panel-header">
+    <strong>Histórico de coletas</strong>
+    <span class="muted">{{ total|pluralize("coleta", "coletas") }}</span>
+  </div>
+  {% include "partials/runs_table.html" %}
+  {% if total %}
+  <div class="pagination">
+    <span class="muted small">
+      Mostrando {{ start_index }}–{{ end_index }} de {{ total }}
+    </span>
+    <div class="pagination-actions">
+      {% if has_prev %}
+      <a class="btn" href="{{ prev_url }}">Anterior</a>
+      {% endif %}
+      <span class="muted small">Página {{ page }} de {{ total_pages }}</span>
+      {% if has_next %}
+      <a class="btn" href="{{ next_url }}">Próxima</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+{% if partial %}
+{% set oob_filter_actions = true %}
+{% include "partials/runs_filter_actions.html" %}
+{% endif %}

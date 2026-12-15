@@ -5,12 +5,55 @@
 <div class="page-head">
   <div>
     <h1>Coletas</h1>
-    <p class="muted">Histórico das últimas 50 coletas.</p>
+    <p class="muted">Histórico de coletas com filtros, duração e detalhes técnicos.</p>
   </div>
-  <a class="btn" href="/">Voltar ao painel</a>
+  <div class="actions">
+    <span id="loading" class="htmx-indicator muted" role="status">Atualizando…</span>
+    <a class="btn" href="/">Voltar ao painel</a>
+  </div>
 </div>
 
-<section class="panel">
-  {% include "partials/runs_table.html" %}
-</section>
+<form id="filters" class="filters filters-compact"
+      method="get" action="/runs"
+      hx-get="/runs"
+      hx-target="#runs-content"
+      hx-swap="innerHTML"
+      hx-trigger="change"
+      hx-push-url="true"
+      hx-indicator="#loading"
+      hx-sync="#runs-content:replace">
+  <div>
+    <label for="insurer">Seguradora</label>
+    <select id="insurer" name="insurer">
+      <option value="">Todas</option>
+      {% for insurer in insurers %}
+      <option value="{{ insurer.slug }}" {% if selected_insurer == insurer.slug %}selected{% endif %}>{{ insurer.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="" {% if not selected_status %}selected{% endif %}>Todos</option>
+      {% for status in statuses %}
+      <option value="{{ status.value }}" {% if selected_status == status.value %}selected{% endif %}>{{ status.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="period">Período</label>
+    <select id="period" name="period">
+      <option value="" {% if not selected_period %}selected{% endif %}>Todo o período</option>
+      {% for value, label in periods %}
+      <option value="{{ value }}" {% if selected_period == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% set oob_filter_actions = false %}
+  {% include "partials/runs_filter_actions.html" %}
+</form>
+
+<div id="runs-content">
+  {% include "partials/runs_content.html" %}
+</div>
 {% endblock %}

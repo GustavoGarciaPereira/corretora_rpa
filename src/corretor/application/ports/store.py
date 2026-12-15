@@ -9,6 +9,7 @@ from corretor.application.dto import (
     PendencyFilters,
     PendencyUpdate,
     PendencyView,
+    RunFilters,
     RunView,
     Summary,
 )
@@ -85,6 +86,14 @@ class Store(Protocol):
 
     def mark_overdue(self, today: date, now: datetime) -> int: ...
 
-    def list_runs(self, limit: int = 20) -> list[RunView]: ...
+    def list_runs(
+        self,
+        limit: int = 20,
+        *,
+        offset: int = 0,
+        filters: RunFilters | None = None,
+    ) -> list[RunView]: ...
+
+    def count_runs(self, filters: RunFilters | None = None) -> int: ...
 
     def list_insurer_health(self, stale_before: datetime) -> list[InsurerHealth]: ...

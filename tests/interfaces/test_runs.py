@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+
+from corretor.domain.enums import RunStatus
+from corretor.interfaces.web.app import create_app
+
+
+def _add_run(
+    store,
+    insurer,
+    started_at,
+    *,
+    seconds: int,
+    status: RunStatus = RunStatus.SUCCESS,
+    error: str = "",
+    items: int = 0,
+) -> None:
+    run = store.start_run(insurer.id, started_at)
+    store.finish_run(
+        run.id,
+        status=status,
+        finished_at=started_at + timedelta(seconds=seconds),
+        items_found=items,
+        new_count=0,
+        resolved_count=0,
+        error=error,
+        evidence_path="",
+    )
+
+
+def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        with container.session() as store:
+            store.create_insurer("allianz", "Allianz Seguros", "allianz")
+            store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+            allianz = store.get_insurer_by_slug("allianz")
+            bradesco = store.get_insurer_by_slug("bradesco")
+            now = container.clock.now()
+            _add_run(
+                store,
+                bradesco,
+                now - timedelta(hours=1),
+                seconds=45,
+                status=RunStatus.FAILED,
+                error="sessão do Bradesco expirada",
+            )
+            _add_run(
+                store,
+                allianz,
+                now - timedelta(days=2),
+                seconds=125,
+                status=RunStatus.SUCCESS,
+                items=3,
+            )
+            _add_run(
+                store,
+                bradesco,
+                now - timedelta(days=40),
+                seconds=90,
+                status=RunStatus.SUCCESS,
+            )
+
+        full = client.get("/runs")
+        assert full.status_code == 200
+        soup = BeautifulSoup(full.text, "html.parser")
+        form = soup.select_one("#filters")
+        assert form is not None
+        assert form.get("hx-get") == "/runs"
+        assert form.get("hx-target") == "#runs-content"
+        assert form.get("hx-trigger") == "change"
+        assert soup.select_one("#insurer") is not None
+        assert soup.select_one("#status") is not None
+        assert soup.select_one("#period") is not None
+        assert "Duração" in full.text
+        assert "45s" in full.text
+        assert "2min 5s" in full.text
+        assert "1min 30s" in full.text
+        assert "Mostrando 1–3 de 3" in full.text
+
+        failed = client.get("/runs", params={"insurer": "bradesco", "status": "FAILED"})
+        assert failed.status_code == 200
+        failed_soup = BeautifulSoup(failed.text, "html.parser")
+        rows = failed_soup.select("#runs-content table.data tbody tr")
+        assert len(rows) == 1
+        assert "sessão do Bradesco expirada" in rows[0].get_text()
+        assert "Limpar filtros" in failed.text
+
+        recent = client.get("/runs", params={"period": "7"})
+        recent_soup = BeautifulSoup(recent.text, "html.parser")
+        assert len(recent_soup.select("#runs-content table.data tbody tr")) == 2
+        assert "1min 30s" not in recent.text
+
+        partial = client.get(
+            "/runs",
+            params={"status": "SUCCESS"},
+            headers={"HX-Request": "true"},
+        )
+        assert partial.status_code == 200
+        assert "<html" not in partial.text
+        partial_soup = BeautifulSoup(partial.text, "html.parser")
+        actions = partial_soup.select_one("#runs-filter-actions")
+        assert actions is not None
+        assert actions.get("hx-swap-oob") == "true"
+        assert "Limpar filtros" in actions.get_text()
+        assert len(partial_soup.select("table.data tbody tr")) == 2
+
+
+def test_coletas_pagina_e_preserva_filtros(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        with container.session() as store:
+            store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+            bradesco = store.get_insurer_by_slug("bradesco")
+            now = container.clock.now()
+            for index in range(25):
+                _add_run(
+                    store,
+                    bradesco,
+                    now - timedelta(minutes=index + 1),
+                    seconds=10,
+                )
+
+        first = client.get("/runs", params={"insurer": "bradesco"})
+        assert first.status_code == 200
+        first_soup = BeautifulSoup(first.text, "html.parser")
+        assert len(first_soup.select("#runs-content table.data tbody tr")) == 20
+        assert "Mostrando 1–20 de 25" in first.text
+        assert "Página 1 de 2" in first.text
+        next_link = first_soup.find("a", string="Próxima")
+        assert next_link is not None
+        assert "page=2" in next_link["href"]
+        assert "insurer=bradesco" in next_link["href"]
+
+        second = client.get(next_link["href"])
+        assert second.status_code == 200
+        second_soup = BeautifulSoup(second.text, "html.parser")
+        assert len(second_soup.select("#runs-content table.data tbody tr")) == 5
+        assert "Mostrando 21–25 de 25" in second.text
+        assert "Página 2 de 2" in second.text
+        prev_link = second_soup.find("a", string="Anterior")
+        assert prev_link is not None
+        assert "page=" not in prev_link["href"]
+
+        clamped = client.get("/runs", params={"insurer": "bradesco", "page": 999})
+        clamped_soup = BeautifulSoup(clamped.text, "html.parser")
+        assert len(clamped_soup.select("#runs-content table.data tbody tr")) == 5
+        assert "Página 2 de 2" in clamped.text
+
+        invalid = client.get("/runs", params={"status": "INVALIDO"})
+        assert invalid.status_code == 400

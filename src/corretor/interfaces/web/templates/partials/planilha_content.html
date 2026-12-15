@@ -3,12 +3,12 @@
     <strong>Controle de parcelas pendentes</strong>
     <span class="muted">{{ pendencies|length|pluralize("registro", "registros") }}</span>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap planilha-wrap">
     <table class="data compact planilha-table">
       <caption class="sr-only">Controle de parcelas pendentes</caption>
       <thead>
         <tr>
-          <th>Data ação</th>
+          <th class="sticky-col-left">Data ação</th>
           <th>CIA</th>
           <th>Tipo</th>
           <th>Segurado</th>
@@ -22,13 +22,13 @@
           <th>Novo venc.</th>
           <th>Data limite</th>
           <th>Status</th>
-          <th></th>
+          <th class="sticky-col-right"></th>
         </tr>
       </thead>
       <tbody>
         {% for p in pendencies %}
         <tr class="{% if p.is_overdue %}row-overdue{% endif %}">
-          <td>{{ p.action_date|datebr }}</td>
+          <td class="sticky-col-left">{{ p.action_date|datebr }}</td>
           <td>{{ p.insurer_name }}</td>
           <td><span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span></td>
           <td>
@@ -45,11 +45,11 @@
           <td>{{ p.new_due_date|datebr }}</td>
           <td>{{ p.deadline|datebr }}</td>
           <td><span class="badge planilha-{{ p.spreadsheet_status|lower }}">{{ p.spreadsheet_status }}</span></td>
-          <td class="row-actions"><a href="/pendencies/{{ p.id }}">Abrir</a></td>
+          <td class="row-actions sticky-col-right"><a href="/pendencies/{{ p.id }}">Abrir</a></td>
         </tr>
         {% else %}
         <tr class="empty-row">
-          <td colspan="15" class="empty">
+          <td colspan="15" class="empty empty-planilha">
             {% if is_filtered %}
               Nenhum resultado para estes filtros. <a href="/planilha">Limpar filtros</a>.
             {% else %}

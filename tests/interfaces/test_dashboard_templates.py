@@ -66,3 +66,20 @@ def test_tabelas_operacionais_tem_caption_e_labels_para_cards_mobile() -> None:
         caption = soup.find("caption")
         assert caption is not None, name
         assert caption.get_text(strip=True), name
+
+
+def test_planilha_tem_colunas_fixas_e_wrapper_proprio() -> None:
+    soup = BeautifulSoup(
+        (TEMPLATES / "partials" / "planilha_content.html").read_text(encoding="utf-8"),
+        "html.parser",
+    )
+    assert soup.select_one(".table-wrap.planilha-wrap") is not None
+    assert soup.select_one("th.sticky-col-left") is not None
+    assert soup.select_one("th.sticky-col-right") is not None
+    first_td = soup.select_one("tbody tr td")
+    last_td = soup.select_one("tbody tr td:last-child")
+    assert first_td is not None and "sticky-col-left" in first_td.get("class", [])
+    assert last_td is not None and "sticky-col-right" in last_td.get("class", [])
+
+    page_source = (TEMPLATES / "planilha.html").read_text(encoding="utf-8")
+    assert "{% block main_class %}container-wide{% endblock %}" in page_source
