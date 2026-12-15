@@ -26,3 +26,13 @@ def test_acoes_do_dashboard_trocam_o_conteudo_interno() -> None:
                 f"{path.name}: {element.name} usa hx-swap={swap!r}; "
                 "o partial não repõe o wrapper #dashboard-content"
             )
+
+
+def test_progresso_da_coleta_usa_progress_sem_estilo_inline() -> None:
+    path = TEMPLATES / "partials" / "collection_status.html"
+    soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+
+    progress = soup.find("progress")
+    assert progress is not None
+    assert progress.get("class") == ["progress"]
+    assert soup.find(attrs={"style": True}) is None

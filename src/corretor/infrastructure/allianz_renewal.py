@@ -9,8 +9,11 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from corretor.application.logic import redact_urls
+
 from .config import Settings
 from .credentials import credentials_available_allianz
+from .file_security import ensure_private_dir, write_private_atomic
 from .renewal import LOGIN_FAILURE_STATUSES, RenewalStatus
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +37,7 @@ class AllianzRenewalManager:
         pid: int | None = None,
     ) -> RenewalStatus:
         now = datetime.now(UTC)
+        message = redact_urls(message)
         document = {
             "status": status,
             "message": message,
@@ -42,10 +46,10 @@ class AllianzRenewalManager:
         }
         if pid is not None:
             document["pid"] = pid
-        self.result_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.result_path.with_suffix(self.result_path.suffix + ".tmp")
-        temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(temporary, self.result_path)
+        write_private_atomic(
+            self.result_path,
+            json.dumps(document, ensure_ascii=False, indent=2),
+        )
         return RenewalStatus(
             status=status,
             message=message,
@@ -61,7 +65,7 @@ class AllianzRenewalManager:
             data = json.loads(self.result_path.read_text(encoding="utf-8"))
             return RenewalStatus(
                 status=str(data.get("status", "error")),
-                message=str(data.get("message", "")),
+                message=redact_urls(str(data.get("message", ""))),
                 started_at=(
                     datetime.fromisoformat(data["started_at"]) if data.get("started_at") else None
                 ),
@@ -219,7 +223,7 @@ class AllianzRenewalManager:
                     "Gestão de Parcelas"
                 )
 
-            self.result_path.parent.mkdir(parents=True, exist_ok=True)
+            ensure_private_dir(self.result_path.parent)
             self.result_path.unlink(missing_ok=True)
             self.result_path.with_suffix(".png").unlink(missing_ok=True)
             started_at = datetime.now(UTC)

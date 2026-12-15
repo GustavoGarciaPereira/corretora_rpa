@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from corretor.application.logic import redact_url, redact_urls
 from corretor.domain.entities import (
     AdapterFetchResult,
     AdapterManifest,
@@ -139,7 +140,7 @@ class BradescoAdapter:
         if response.status in (401, 403) or "login" in response.url.lower():
             raise AdapterSessionExpired("sessão do Bradesco expirada; refaça o login manual")
         if not response.ok:
-            raise AdapterError(f"Bradesco respondeu HTTP {response.status} em {url}")
+            raise AdapterError(f"Bradesco respondeu HTTP {response.status} em {redact_url(url)}")
         return response
 
     def _validate_config(self) -> None:
@@ -555,7 +556,7 @@ class BradescoAdapter:
             raise
         except Exception as exc:  # noqa: BLE001
             logger.exception("falha ao consultar o Bradesco")
-            detail = " ".join(str(exc).split())
+            detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha ao consultar o Bradesco: {exc.__class__.__name__}"
             if detail:
                 message = f"{message}: {detail}"

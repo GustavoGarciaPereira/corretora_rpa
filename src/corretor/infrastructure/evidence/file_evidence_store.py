@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..file_security import ensure_private_dir, write_private_text
 from .retention import purge_files_older_than
 
 
@@ -19,7 +20,7 @@ class FileEvidenceStore:
         payload: dict[str, Any],
         error: str | None = None,
     ) -> str:
-        self.base_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.base_dir)
         path = self.base_dir / f"{run_id:06d}-{insurer_slug}.json"
         document = {
             "run_id": run_id,
@@ -28,9 +29,9 @@ class FileEvidenceStore:
             "error": error,
             "payload": payload,
         }
-        path.write_text(
+        write_private_text(
+            path,
             json.dumps(document, ensure_ascii=False, indent=2, default=str),
-            encoding="utf-8",
         )
         return str(path)
 

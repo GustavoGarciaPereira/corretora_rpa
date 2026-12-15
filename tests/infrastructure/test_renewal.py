@@ -63,6 +63,39 @@ def test_login_automatico_sem_credenciais_nao_abre_navegador(tmp_path) -> None:
     assert "credenciais" in status.message
 
 
+def test_resultado_de_renovacao_e_privado_e_redige_url(tmp_path) -> None:
+    manager = SessionRenewalManager(settings(tmp_path))
+
+    status = manager._write("error", "falha em https://portal.example/x?token=SEGREDO")
+
+    assert "SEGREDO" not in status.message
+    assert "SEGREDO" not in manager.result_path.read_text(encoding="utf-8")
+    assert "redacted" in manager.result_path.read_text(encoding="utf-8").lower()
+    mode = manager.result_path.stat().st_mode & 0o777
+    assert mode == 0o600
+
+
+def test_leitura_de_resultado_antigo_redige_url(tmp_path) -> None:
+    manager = SessionRenewalManager(settings(tmp_path))
+    manager.result_path.write_text(
+        json.dumps(
+            {
+                "status": "error",
+                "message": "falha https://portal.example/y?session=ANTIGO",
+                "started_at": datetime.now(UTC).isoformat(),
+                "finished_at": datetime.now(UTC).isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    status = manager.status()
+
+    assert status is not None
+    assert "ANTIGO" not in status.message
+    assert "redacted" in status.message.lower()
+
+
 def test_resultado_running_orfao_vira_erro(tmp_path) -> None:
     manager = SessionRenewalManager(settings(tmp_path))
     result = tmp_path / "bradesco-renewal.json"

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+from corretor.application.logic import redact_urls
 from corretor.infrastructure.allianz_login import (
     has_legacy_table,
     has_login_form,
@@ -33,6 +34,12 @@ from corretor.infrastructure.credentials import (
     CredentialsError,
     resolve_allianz_credentials,
 )
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_atomic,
+)
 
 
 def write_result(
@@ -41,35 +48,47 @@ def write_result(
     message: str,
     started_at: datetime,
 ) -> None:
-    result_path.parent.mkdir(parents=True, exist_ok=True)
     document = {
         "status": status,
-        "message": message,
+        "message": redact_urls(message),
         "started_at": started_at.isoformat(),
         "finished_at": datetime.now(UTC).isoformat(),
     }
-    temporary = result_path.with_suffix(result_path.suffix + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, result_path)
+    write_private_atomic(
+        result_path,
+        json.dumps(document, ensure_ascii=False, indent=2),
+    )
 
 
 def _clear_screenshot(result_path: Path) -> None:
     result_path.with_suffix(".png").unlink(missing_ok=True)
 
 
-async def _capture_screenshot(page, result_path: Path) -> str:
+async def _capture_screenshot(
+    page,
+    result_path: Path,
+    *,
+    credentials_entered: bool,
+) -> str:
+    if credentials_entered:
+        return ""
     screenshot_path = result_path.with_suffix(".png")
+    ensure_private_dir(result_path.parent)
     try:
         await page.screenshot(path=str(screenshot_path), full_page=True)
     except Exception:  # noqa: BLE001
         return ""
+    secure_file(screenshot_path)
     return str(screenshot_path)
 
 
 async def _save_state(context, state_path: Path) -> None:
+    ensure_private_dir(state_path.parent)
     temporary = state_path.with_suffix(state_path.suffix + ".tmp")
     await context.storage_state(path=str(temporary))
+    secure_file(temporary)
     os.replace(temporary, state_path)
+    secure_file(state_path)
 
 
 async def _save_success(
@@ -126,11 +145,14 @@ async def _wait_login_or_private(page, timeout_s: float) -> str:
 
 
 async def auto_login(args: argparse.Namespace) -> int:
+    apply_private_umask()
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
     state_path = Path(args.state).expanduser()
-    state_path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(state_path.parent)
+    ensure_private_dir(result_path.parent)
     _clear_screenshot(result_path)
+    credentials_entered = False
 
     settings = Settings()
     try:
@@ -173,12 +195,17 @@ async def auto_login(args: argparse.Namespace) -> int:
                 stage = "aguardando a tela de login"
                 area = await _wait_login_or_private(page, args.timeout)
                 if area == "unknown":
-                    screenshot = await _capture_screenshot(page, result_path)
+                    screenshot = await _capture_screenshot(
+                        page,
+                        result_path,
+                        credentials_entered=credentials_entered,
+                    )
                     message = "a tela de login ou a área privada da SPA não carregou"
                     if screenshot:
                         message += f"; screenshot: {screenshot}"
                     write_result(result_path, "error", message, started_at)
                     return 5
+                credentials_entered = True
                 if area == "login":
                     stage = "preenchendo usuário e senha"
                     if not await _fill_login(page, credentials.login, credentials.password):
@@ -201,7 +228,11 @@ async def auto_login(args: argparse.Namespace) -> int:
 
                 stage = "aguardando a área privada da SPA"
                 if not await wait_for_private_area(page, args.timeout):
-                    screenshot = await _capture_screenshot(page, result_path)
+                    screenshot = await _capture_screenshot(
+                        page,
+                        result_path,
+                        credentials_entered=credentials_entered,
+                    )
                     message = "login não concluiu; a área privada da SPA não carregou"
                     if screenshot:
                         message += f"; screenshot: {screenshot}"
@@ -220,7 +251,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                     return await _save_success(context, state_path, result_path, started_at)
 
                 if manual_fallback_s <= 0:
-                    screenshot = await _capture_screenshot(page, result_path)
+                    screenshot = await _capture_screenshot(
+                        page,
+                        result_path,
+                        credentials_entered=credentials_entered,
+                    )
                     message = (
                         "não foi possível abrir a tela legada pelo menu da SPA; "
                         "use a renovação manual e abra Gestão → Financeiro → "
@@ -254,7 +289,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                         )
                     await page.wait_for_timeout(2000)
 
-                screenshot = await _capture_screenshot(page, result_path)
+                screenshot = await _capture_screenshot(
+                    page,
+                    result_path,
+                    credentials_entered=credentials_entered,
+                )
                 message = (
                     "tempo esgotado aguardando a abertura de "
                     "Gestão → Financeiro → Gestão de Parcelas"
@@ -264,7 +303,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                 write_result(result_path, "error", message, started_at)
                 return 5
             except Exception as exc:  # noqa: BLE001
-                screenshot = await _capture_screenshot(page, result_path)
+                screenshot = await _capture_screenshot(
+                    page,
+                    result_path,
+                    credentials_entered=credentials_entered,
+                )
                 message = f"falha no login da Allianz em {stage} ({exc.__class__.__name__})"
                 if screenshot:
                     message += f"; screenshot: {screenshot}"

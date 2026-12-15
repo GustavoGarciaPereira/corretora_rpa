@@ -18,35 +18,40 @@ import json
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from playwright.async_api import Response, async_playwright
 
-SENSITIVE_QUERY_KEYS = ("token", "session", "auth", "code", "password", "senha", "key")
+from corretor.application.logic import redact_url
+from corretor.infrastructure.evidence.retention import purge_capture_dirs
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_text,
+)
+
 INTERESTING = ("/api/parcelas", "/api/apolices", "/api/propostas", "/api/sinistros")
 
 
 def safe_url(url: str) -> str:
-    parsed = urlparse(url)
-    if not parsed.query:
-        return url
-    pairs = [
-        (k, "<redacted>" if any(s in k.lower() for s in SENSITIVE_QUERY_KEYS) else v)
-        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
-    ]
-    return urlunparse(parsed._replace(query=urlencode(pairs)))
+    return redact_url(url)
 
 
 async def run(args: argparse.Namespace) -> int:
+    apply_private_umask()
     if not Path(args.state).exists():
         print(f"[erro] state não encontrado: {args.state}")
         return 2
 
+    removed = purge_capture_dirs(Path(args.output_root), args.retention_days)
+    if removed:
+        print(f"[retenção] {removed} captura(s) antiga(s) removida(s).")
+
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.output_root) / args.slug / stamp
-    out.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(out)
     payloads = out / "payloads"
-    payloads.mkdir(exist_ok=True)
+    ensure_private_dir(payloads)
     network_path = out / "network.jsonl"
 
     entries: list[dict[str, object]] = []
@@ -188,6 +193,7 @@ async def run(args: argparse.Namespace) -> int:
             suffix = "html" if "html" in response.headers.get("content-type", "") else "json"
             path = payloads / f"payload_{idx:03d}.{suffix}"
             path.write_text(body, encoding="utf-8", errors="ignore")
+            secure_file(path)
             payload_index.append(
                 {
                     "url": safe_url(response.url),
@@ -196,17 +202,20 @@ async def run(args: argparse.Namespace) -> int:
                     "bytes": len(body),
                 }
             )
-        (out / "payloads.json").write_text(
+        write_private_text(
+            out / "payloads.json",
             json.dumps(payload_index, ensure_ascii=False, indent=2),
-            encoding="utf-8",
         )
 
         final_url = safe_url(page.url)
         title = await page.title()
         await page.screenshot(path=str(out / "page.png"), full_page=True)
-        (out / "page.html").write_text(await page.content(), encoding="utf-8")
+        secure_file(out / "page.png")
+        write_private_text(out / "page.html", await page.content())
         await context.storage_state(path=str(out / "state.json"))
+        secure_file(out / "state.json")
         await context.tracing.stop(path=str(out / "trace.zip"))
+        secure_file(out / "trace.zip")
 
         summary = {
             "slug": args.slug,
@@ -218,9 +227,9 @@ async def run(args: argparse.Namespace) -> int:
             "interesting_payloads": payload_index,
             "output_dir": str(out),
         }
-        (out / "summary.json").write_text(
+        write_private_text(
+            out / "summary.json",
             json.dumps(summary, ensure_ascii=False, indent=2),
-            encoding="utf-8",
         )
 
         await context.close()
@@ -243,6 +252,12 @@ def main() -> int:
     parser.add_argument("--state", required=True, help="storage_state.json autenticado")
     parser.add_argument("--slug", default="bradesco", help="Nome da pasta de saída")
     parser.add_argument("--output-root", default="data/discovery", help="Raiz das capturas")
+    parser.add_argument(
+        "--retention-days",
+        type=int,
+        default=30,
+        help="Remove capturas mais antigas que este número de dias (0 desativa; padrão: 30)",
+    )
     parser.add_argument("--headless", action="store_true", help="Executar sem janela")
     return asyncio.run(run(parser.parse_args()))
 

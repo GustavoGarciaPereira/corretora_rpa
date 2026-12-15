@@ -15,7 +15,7 @@
   {% if status == 'running' %}
   <div class="flash warning">
     <strong>Reconectando…</strong>
-    {{ renewal.message }}
+    {{ renewal.message|redact_urls }}
   </div>
   <p class="muted small">
     A atualização será repetida automaticamente quando a conexão for
@@ -43,7 +43,7 @@
   {% else %}
   <div class="flash error">
     <strong>Não foi possível restabelecer a conexão com {{ name }}.</strong>
-    {{ renewal.message }}
+    {{ renewal.message|redact_urls }}
     <a href="/sessions">Reconectar manualmente</a>.
   </div>
   {% endif %}

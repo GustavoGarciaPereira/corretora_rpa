@@ -36,7 +36,7 @@
       {% if item.last_error %}
       <details class="error-cell">
         <summary class="muted small">Detalhes técnicos</summary>
-        <pre class="error-text">{{ item.last_error }}</pre>
+        <pre class="error-text">{{ item.last_error|redact_urls }}</pre>
       </details>
       {% endif %}
     </div>
@@ -49,7 +49,7 @@
 
     {% if row.state_exists and renewal.status != 'running' %}
     <form method="post" action="/sessions/{{ item.slug }}/expire"
-          onsubmit="return confirm('Remover a conexão salva de {{ item.name }}?');">
+          data-confirm="Remover a conexão salva de {{ item.name }}?">
       <button class="btn danger" type="submit">
         Forçar expiração da conexão
       </button>

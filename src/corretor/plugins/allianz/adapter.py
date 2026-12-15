@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from corretor.application.logic import redact_urls
 from corretor.domain.entities import (
     AdapterFetchResult,
     AdapterManifest,
@@ -116,7 +117,7 @@ class AllianzAdapter:
             raise
         except Exception as exc:  # noqa: BLE001
             logger.exception("falha ao consultar a Allianz")
-            detail = " ".join(str(exc).split())
+            detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha ao consultar a Allianz: {exc.__class__.__name__}"
             if detail:
                 message = f"{message}: {detail}"

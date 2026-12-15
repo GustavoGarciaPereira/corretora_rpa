@@ -102,6 +102,24 @@ define **como** implementar com segurança.
   desligue isso sem autenticação; para acesso remoto use VPN/SSH com
   autenticação ou implemente a Etapa 2. Túnel público (ngrok etc.) sem auth é
   proibido.
+- O header `Host` é validado contra `PANEL_ALLOWED_HOSTS` (padrão
+  `localhost,127.0.0.1,[::1]`); hosts desconhecidos recebem 403 (proteção
+  contra DNS rebinding), mesmo em `/health`.
+- Arquivos sensíveis locais (`.env`, `data/`, banco, evidências, sessões,
+  screenshots, resultados de renovação) devem ficar `600`/`700`. O app e os
+  scripts aplicam `umask 077` e gravam com modo privado; o startup avisa se
+  encontrar permissões abertas. `.env` não aceita chaves desconhecidas
+  (`extra="forbid"`): remova chaves legadas antes de subir.
+- Evidências, capturas de `data/discovery` e screenshots são expurgadas no
+  startup e após cada coleta, além do job diário/CLI; screenshots seguem
+  `SCREENSHOT_RETENTION_DAYS` (padrão 7) e o restante
+  `EVIDENCE_RETENTION_DAYS` (padrão 90). Screenshots de falha do login não
+  são capturados depois de credenciais digitadas.
+- Erros persistidos/exibidos passam por redação de URLs
+  (`redact_url`/`redact_urls` em `application/logic/redaction.py`): valores de
+  query sensíveis (`token`, `session`, `code`, `auth`, senha etc.) viram
+  `<redacted>`. A CSP não usa `'unsafe-inline'` nem domínios externos; scripts
+  e estilos ficam em `static/`.
 - Respostas dinâmicas enviam `X-Content-Type-Options`, `X-Frame-Options`,
   `Referrer-Policy`, `Permissions-Policy`, CSP e `Cache-Control: no-store` para
   HTML/CSV.
@@ -546,8 +564,10 @@ promovido a `ready`. A coleta automática considera apenas plugins `ready`;
 falha em uma fonte gera `PARTIAL` e não regulariza o tipo que não foi
 verificado; a ausência só regulariza dentro da janela de 90 dias.
 
-Configuração por ambiente (`.env`): `ENVIRONMENT`, `PANEL_LOCAL_ONLY`, `DATABASE_URL`,
-`EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
+Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
+`PANEL_LOCAL_ONLY`, `PANEL_ALLOWED_HOSTS`, `DATABASE_URL`,
+`EVIDENCE_DIR`, `DISCOVERY_DIR`, `EVIDENCE_RETENTION_DAYS`,
+`SCREENSHOT_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,

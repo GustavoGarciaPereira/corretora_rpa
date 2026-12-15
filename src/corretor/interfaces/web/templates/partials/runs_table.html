@@ -24,9 +24,10 @@
         {% if show_errors %}
         <td class="muted small error-cell">
           {% if run.error %}
+          {% set run_error = run.error|redact_urls %}
           <details>
-            <summary>{{ run.error|short(70) }}</summary>
-            <pre class="error-text">{{ run.error }}</pre>
+            <summary>{{ run_error|short(70) }}</summary>
+            <pre class="error-text">{{ run_error }}</pre>
             {% if run.evidence_path %}
             <div class="muted small">
               Evidência: <code>{{ run.evidence_path }}</code>

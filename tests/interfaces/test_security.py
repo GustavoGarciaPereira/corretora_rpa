@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import re
 from datetime import date
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+import corretor.interfaces.web as web_package
 from corretor.domain.entities import RawInstallment
-from corretor.interfaces.web.access import LOCAL_ONLY_DETAIL
+from corretor.domain.errors import AdapterError
+from corretor.interfaces.web.access import (
+    HOST_NOT_ALLOWED_DETAIL,
+    LOCAL_ONLY_DETAIL,
+    is_allowed_host,
+)
 from corretor.interfaces.web.app import create_app
 
 
@@ -60,6 +68,81 @@ def test_favicon_e_headers_de_seguranca(settings) -> None:
         assert home.headers["referrer-policy"] == "same-origin"
         assert "content-security-policy" in home.headers
         assert home.headers["cache-control"] == "no-store"
+
+
+def test_csp_endurecida_sem_inline_e_dominios_externos(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        home = client.get("/")
+        csp = home.headers["content-security-policy"]
+
+        assert "unsafe-inline" not in csp
+        assert "cdn.jsdelivr.net" not in csp
+        assert "fastapi.tiangolo.com" not in csp
+        assert "script-src 'self'" in csp
+        assert "style-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert 'name="htmx-config"' in home.text
+        assert "/static/app.js" in home.text
+        app_js = client.get("/static/app.js")
+        assert app_js.status_code == 200
+        assert "data-confirm" in app_js.text
+
+
+def test_templates_sem_handlers_inline_ou_estilos_inline() -> None:
+    templates_dir = Path(web_package.__file__).resolve().parent / "templates"
+    for path in templates_dir.rglob("*.html"):
+        content = path.read_text(encoding="utf-8")
+        assert not re.search(r"\son[a-z]+\s*=", content, re.IGNORECASE), path
+        assert not re.search(r"\sstyle\s*=", content, re.IGNORECASE), path
+        assert not re.search(r"<script(?![^>]*\bsrc=)", content, re.IGNORECASE), path
+
+
+def test_host_forjado_rejeitado_contra_dns_rebinding(settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        forged = {"Host": "attacker.example:8000"}
+        assert client.get("/", headers=forged).status_code == 403
+        assert client.get("/export.csv", headers=forged).status_code == 403
+        assert client.get("/health", headers=forged).status_code == 403
+        tampered = client.post(
+            "/mark-overdue",
+            headers={"Host": "attacker.example:8000", "Origin": "http://attacker.example:8000"},
+        )
+        assert tampered.status_code == 403
+        assert tampered.json()["detail"] == HOST_NOT_ALLOWED_DETAIL
+
+
+def test_hosts_locais_e_configurados_sao_aceitos(settings) -> None:
+    configured = settings.model_copy(
+        update={
+            "panel_allowed_hosts": "localhost,127.0.0.1,[::1],painel.corretora.local",
+        }
+    )
+    app = create_app(configured)
+
+    with TestClient(app) as client:
+        for host in (
+            "localhost:8000",
+            "127.0.0.1:8000",
+            "[::1]:8000",
+            "painel.corretora.local:8443",
+        ):
+            assert client.get("/", headers={"Host": host}).status_code == 200, host
+
+
+def test_helper_de_host_rejeita_formatos_invalidos() -> None:
+    allowed = "localhost,127.0.0.1,[::1]"
+
+    assert is_allowed_host("localhost:8000", allowed) is True
+    assert is_allowed_host("[::1]", allowed) is True
+    assert is_allowed_host("localhost.evil.example", allowed) is False
+    assert is_allowed_host("localhost@evil.example", allowed) is False
+    assert is_allowed_host("localhost/evil", allowed) is False
+    assert is_allowed_host("", allowed) is False
+    assert is_allowed_host("localhost:porta", allowed) is False
 
 
 def test_auto_renew_permitido_no_loopback(settings) -> None:
@@ -175,6 +258,34 @@ def test_exportacao_neutraliza_formulas(settings, monkeypatch) -> None:
             assert ";=SOMA(1,1);" not in response.text
             assert ";'@PRODUTOR;" in response.text
             assert ";@PRODUTOR;" not in response.text
+
+
+class UrlErrorAdapter:
+    def fetch_pending(self) -> list[RawInstallment]:
+        raise AdapterError("falha em https://portal.example/x?token=SEGREDO123")
+
+
+def test_erro_de_coleta_com_url_sensivel_e_redigido(settings, monkeypatch) -> None:
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+        monkeypatch.setattr(container.plugins, "get", lambda slug: UrlErrorAdapter())
+
+        response = client.post("/collect/demo?auto_renew=false")
+        assert response.status_code == 200
+
+        with container.session() as store:
+            runs = store.list_runs()
+        assert runs
+        assert all("SEGREDO123" not in (run.error or "") for run in runs)
+        assert any("redacted" in (run.error or "").lower() for run in runs)
+
+        runs_page = client.get("/runs")
+        assert runs_page.status_code == 200
+        assert "SEGREDO123" not in runs_page.text
+        assert "redacted" in runs_page.text.lower()
 
 
 def test_boleto_com_scheme_perigoso_nao_vira_link(settings, monkeypatch) -> None:

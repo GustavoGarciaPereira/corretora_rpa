@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment
 
-from corretor.application.logic import sanitize_url
+from corretor.application.logic import redact_urls, sanitize_url
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
@@ -58,4 +58,5 @@ def register_filters(env: Environment) -> None:
     env.filters["datetimebr"] = datetimebr
     env.filters["short"] = short
     env.filters["safe_url"] = safe_url
+    env.filters["redact_urls"] = redact_urls
     env.filters["mask_cpf"] = mask_cpf

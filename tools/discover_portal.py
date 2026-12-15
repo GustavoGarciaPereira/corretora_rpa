@@ -21,37 +21,32 @@ import json
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from playwright.async_api import Browser, BrowserContext, Page, Response, async_playwright
 
+from corretor.application.logic import redact_url
 from corretor.infrastructure.evidence.retention import purge_capture_dirs
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_text,
+)
 
 PORTALS = {
     "bradesco": ("https://wwwn.bradescoseguros.com.br/pnegocios2/wps/portal/portaldenegociosnovo/"),
     "allianz": "https://www.allianznet.com.br/ngx-azb-epac/public/home",
 }
 
-SENSITIVE_QUERY_KEYS = ("token", "session", "auth", "code", "password", "senha", "key")
-
 
 def _safe_url(url: str) -> str:
-    """Remove valores de query strings potencialmente sensíveis."""
-    parsed = urlparse(url)
-    if not parsed.query:
-        return url
-    safe_pairs = []
-    for key, value in parse_qsl(parsed.query, keep_blank_values=True):
-        if any(sensitive in key.lower() for sensitive in SENSITIVE_QUERY_KEYS):
-            value = "<redacted>"
-        safe_pairs.append((key, value))
-    return urlunparse(parsed._replace(query=urlencode(safe_pairs)))
+    return redact_url(url)
 
 
 def _write_json(path: Path, data: object) -> None:
-    path.write_text(
+    write_private_text(
+        path,
         json.dumps(data, ensure_ascii=False, indent=2, default=str),
-        encoding="utf-8",
     )
 
 
@@ -69,6 +64,7 @@ async def _open_browser(playwright, channel: str, headless: bool) -> tuple[Brows
 
 
 async def discover(args: argparse.Namespace) -> int:
+    apply_private_umask()
     start_url = args.url or PORTALS.get(args.slug)
     if not start_url:
         print(
@@ -86,7 +82,7 @@ async def discover(args: argparse.Namespace) -> int:
 
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     output_dir = Path(args.output_root) / args.slug / timestamp
-    output_dir.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(output_dir)
     network_path = output_dir / "network.jsonl"
 
     responses: list[dict[str, object]] = []
@@ -174,9 +170,11 @@ async def discover(args: argparse.Namespace) -> int:
         except Exception as exc:  # noqa: BLE001 - página muito longa/lenta
             print(f"[aviso] screenshot full-page falhou ({exc}); tentando viewport...")
             await page.screenshot(path=str(output_dir / "page.png"))
+        secure_file(output_dir / "page.png")
 
-        (output_dir / "page.html").write_text(await page.content(), encoding="utf-8")
+        write_private_text(output_dir / "page.html", await page.content())
         await context.storage_state(path=str(output_dir / "state.json"))
+        secure_file(output_dir / "state.json")
 
         captcha_detected = any(
             "recaptcha" in frame["url"].lower() or "hcaptcha" in frame["url"].lower()
@@ -200,6 +198,7 @@ async def discover(args: argparse.Namespace) -> int:
 
         try:
             await context.tracing.stop(path=str(output_dir / "trace.zip"))
+            secure_file(output_dir / "trace.zip")
         except Exception as exc:  # noqa: BLE001
             print(f"[aviso] não foi possível salvar o trace: {exc}")
 

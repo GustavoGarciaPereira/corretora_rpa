@@ -58,6 +58,7 @@ def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
     os.utime(old, (timestamp, timestamp))
 
     monkeypatch.setenv("EVIDENCE_DIR", str(evidence_dir))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
     monkeypatch.setenv("EVIDENCE_RETENTION_DAYS", "90")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
 
@@ -75,6 +76,7 @@ def test_cli_purge_evidence_remove_screenshot_de_sessao(monkeypatch, tmp_path, c
     os.utime(old, (timestamp, timestamp))
 
     monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
     monkeypatch.setenv("EVIDENCE_RETENTION_DAYS", "90")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setenv("BRADESCO_STATE_PATH", str(sessions_dir / "bradesco.json"))

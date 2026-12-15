@@ -23,6 +23,7 @@ from corretor.domain.ports import InsurerAdapter, ReportedInsurerAdapter
 from ..dto import CollectionOutcome
 from ..logic.diff import compute_diff
 from ..logic.normalization import normalize_items
+from ..logic.redaction import redact_urls
 from ..ports import AdapterProvider, EvidenceStore, Store
 from .collection_lock_registry import DEFAULT_COLLECTION_LOCKS, CollectionLockRegistry
 
@@ -100,7 +101,7 @@ class CollectionService:
             adapter = self.provider.get(slug)
             fetched = self._fetch(adapter)
             items = normalize_items(fetched.items)
-            error = "; ".join(fetched.errors)
+            error = "; ".join(redact_urls(item) for item in fetched.errors)
             evidence_path = self.evidence.save(
                 run_id=run.id,
                 insurer_slug=slug,
@@ -187,7 +188,7 @@ class CollectionService:
                         insurer_slug=insurer.slug,
                         insurer_name=insurer.name,
                         status=RunStatus.FAILED,
-                        error=str(exc),
+                        error=redact_urls(str(exc)),
                     )
                 )
         return outcomes
@@ -201,7 +202,7 @@ class CollectionService:
         status: RunStatus,
     ) -> CollectionOutcome:
         finished = self.clock.now()
-        error = str(exc) or exc.__class__.__name__
+        error = redact_urls(str(exc) or exc.__class__.__name__)
         evidence_path = ""
         if run.id is not None:
             payload: dict[str, object] = {

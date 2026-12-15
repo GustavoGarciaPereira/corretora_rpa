@@ -19,7 +19,14 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+from corretor.application.logic import redact_urls
 from corretor.infrastructure.bradesco_login import is_logged_in_page
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_atomic,
+)
 
 
 def _clear_screenshot(result_path: Path) -> None:
@@ -33,22 +40,24 @@ def write_result(
     started_at: datetime,
     **extra,
 ) -> None:
-    result_path.parent.mkdir(parents=True, exist_ok=True)
     document = {
         "status": status,
-        "message": message,
+        "message": redact_urls(message),
         "started_at": started_at.isoformat(),
         "finished_at": datetime.now(UTC).isoformat(),
         **extra,
     }
-    temporary = result_path.with_suffix(result_path.suffix + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, result_path)
+    write_private_atomic(
+        result_path,
+        json.dumps(document, ensure_ascii=False, indent=2),
+    )
 
 
 async def renew(args: argparse.Namespace) -> int:
+    apply_private_umask()
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
+    ensure_private_dir(result_path.parent)
     _clear_screenshot(result_path)
     deterministic_error = None
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
@@ -61,7 +70,7 @@ async def renew(args: argparse.Namespace) -> int:
         return 2
 
     state_path = Path(args.state).expanduser()
-    state_path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(state_path.parent)
 
     try:
         async with async_playwright() as playwright:
@@ -98,7 +107,9 @@ async def renew(args: argparse.Namespace) -> int:
 
                 temporary = state_path.with_suffix(state_path.suffix + ".tmp")
                 await context.storage_state(path=str(temporary))
+                secure_file(temporary)
                 os.replace(temporary, state_path)
+                secure_file(state_path)
                 _clear_screenshot(result_path)
                 write_result(
                     result_path,

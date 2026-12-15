@@ -300,7 +300,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ### Configuração (`.env`)
 
-`ENVIRONMENT`, `DATABASE_URL`, `EVIDENCE_DIR`, `EVIDENCE_RETENTION_DAYS`,
+`ENVIRONMENT` (padrão `production`), `PANEL_ALLOWED_HOSTS`, `DATABASE_URL`, `EVIDENCE_DIR`, `DISCOVERY_DIR`, `EVIDENCE_RETENTION_DAYS`, `SCREENSHOT_RETENTION_DAYS`,
 `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`,
 `TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
 `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
@@ -325,20 +325,34 @@ uv run ruff check . && uv run ruff format --check .
 - Segredos apenas em variáveis de ambiente/cofre; `.env` e `data/` não vão para
   o Git.
 - Dados de segurados são pessoais: seeds e fixtures são fictícios. O domínio
-  não persiste CPF; nomes e demais dados necessários ficam nas evidências, que
-  são expurgadas após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias). Screenshots
-  de falha do login automático seguem a mesma retenção. Quando um CPF chegar à
-  UI, use o filtro `mask_cpf` (`123.***.***-01`).
+  não persiste CPF; nomes e demais dados necessários ficam nas evidências,
+  expurgadas após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias), junto com
+  capturas de `data/discovery`. Screenshots de falha do login/renewal têm
+  retenção curta (`SCREENSHOT_RETENTION_DAYS`, padrão 7 dias) e não são
+  capturados depois de credenciais digitadas. O expurgo roda no startup, após
+  cada coleta e no `purge-evidence`, mesmo com o scheduler desligado. Quando
+  um CPF chegar à UI, use o filtro `mask_cpf` (`123.***.***-01`).
+- `.env`, banco, evidências, sessões e screenshots são gravados com permissão
+  privada (`0600`/`0700`), com `umask 077` no app e nos scripts; o startup
+  avisa se encontrar permissões abertas. `.env` não aceita chaves
+  desconhecidas.
+- O painel é **local-only por padrão**. O header `Host` também é validado
+  contra `PANEL_ALLOWED_HOSTS` (padrão `localhost,127.0.0.1,[::1]`), o que
+  bloqueia DNS rebinding; inclua explicitamente o host do proxy/LAN se
+  necessário.
 - `/sessions`, as rotas de renovação e qualquer `POST` com renovação automática
   exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`). O gate
   vale para `POST /collect`, `POST /collect/{slug}` e
   `POST /plugins/{slug}/collect` quando `auto_renew=true`.
 - `POST` de mudança de estado com `Origin` de outro site é rejeitado (403).
   A autenticação/CSRF completos continuam na Etapa 2.
-- Com `ENVIRONMENT=production`, `/docs`, `/redoc` e `/openapi.json` ficam
-  desabilitados. Atrás de proxy reverso, siga o
+- Com `ENVIRONMENT=production` (padrão), `/docs`, `/redoc` e
+  `/openapi.json` ficam desabilitados. Atrás de proxy reverso, siga o
   [`docs/DEPLOY.md`](docs/DEPLOY.md) (`--proxy-headers` +
   `--forwarded-allow-ips` restrito ao proxy).
+- Erros persistidos/exibidos redigem parâmetros sensíveis de URL
+  (`token`, `session`, `code`, `auth` etc.). A CSP não usa `'unsafe-inline'`
+  nem domínios externos; scripts e estilos ficam em `static/`.
 - Exportações CSV neutralizam células iniciadas por `=`, `+`, `-`, `@` e a
   busca textual escapa `%`/`_`; `boleto_url` só aceita `http(s)`.
 - A solução é read-only: não paga, não emite boleto e não altera apólices.

@@ -8,14 +8,21 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from ..file_security import PRIVATE_DIR_MODE, secure_file
 from .models import Base
 
 
 class Database:
     def __init__(self, url: str) -> None:
         parsed = make_url(url)
+        self._sqlite_path: Path | None = None
         if parsed.drivername.startswith("sqlite") and parsed.database not in (None, ":memory:"):
-            Path(parsed.database).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+            self._sqlite_path = Path(parsed.database).expanduser().resolve()
+            self._sqlite_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+                mode=PRIVATE_DIR_MODE,
+            )
 
         connect_args = (
             {"check_same_thread": False} if parsed.drivername.startswith("sqlite") else {}
@@ -35,6 +42,8 @@ class Database:
 
     def create_all(self) -> None:
         Base.metadata.create_all(self.engine)
+        if self._sqlite_path is not None:
+            secure_file(self._sqlite_path)
 
     @contextmanager
     def session(self) -> Iterator[Session]:

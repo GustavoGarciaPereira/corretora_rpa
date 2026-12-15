@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from pydantic import SecretStr
 
+from corretor.application.logic import redact_urls
 from corretor.domain.entities import (
     AdapterFetchResult,
     AdapterManifest,
@@ -220,14 +221,14 @@ class BradescoApiAdapter:
             raise
         except httpx.HTTPError as exc:
             logger.exception("falha de HTTP na API Bradesco")
-            detail = " ".join(str(exc).split())
+            detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha de comunicação com a API Bradesco: {exc.__class__.__name__}"
             if detail:
                 message = f"{message}: {detail}"
             raise AdapterError(message) from exc
         except Exception as exc:  # noqa: BLE001
             logger.exception("falha inesperada na API Bradesco")
-            detail = " ".join(str(exc).split())
+            detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha inesperada na API Bradesco: {exc.__class__.__name__}"
             if detail:
                 message = f"{message}: {detail}"

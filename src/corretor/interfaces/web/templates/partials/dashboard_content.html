@@ -28,7 +28,7 @@
         <span class="muted small">última tentativa {{ item.when|datetimebr }}</span>
         {% endif %}
       </div>
-      <p class="muted small">{{ item.detail }}</p>
+      <p class="muted small">{{ item.detail|redact_urls }}</p>
       <div class="actions">
         {% if item.needs_session %}
         <a class="btn primary" href="/sessions">Reconectar</a>

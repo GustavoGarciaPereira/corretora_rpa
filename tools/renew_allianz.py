@@ -19,12 +19,19 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+from corretor.application.logic import redact_urls
 from corretor.infrastructure.allianz_login import (
     has_legacy_table,
     has_login_form,
     is_allianz_checksum_error,
     is_allianz_private_url,
     open_allianz_legacy_app,
+)
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_atomic,
 )
 
 
@@ -34,42 +41,38 @@ def write_result(
     message: str,
     started_at: datetime,
 ) -> None:
-    result_path.parent.mkdir(parents=True, exist_ok=True)
     document = {
         "status": status,
-        "message": message,
+        "message": redact_urls(message),
         "started_at": started_at.isoformat(),
         "finished_at": datetime.now(UTC).isoformat(),
     }
-    temporary = result_path.with_suffix(result_path.suffix + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, result_path)
+    write_private_atomic(
+        result_path,
+        json.dumps(document, ensure_ascii=False, indent=2),
+    )
 
 
 def _clear_screenshot(result_path: Path) -> None:
     result_path.with_suffix(".png").unlink(missing_ok=True)
 
 
-async def _capture_screenshot(page, result_path: Path) -> str:
-    screenshot_path = result_path.with_suffix(".png")
-    try:
-        await page.screenshot(path=str(screenshot_path), full_page=True)
-    except Exception:  # noqa: BLE001
-        return ""
-    return str(screenshot_path)
-
-
 async def _save_state(context, state_path: Path) -> None:
+    ensure_private_dir(state_path.parent)
     temporary = state_path.with_suffix(state_path.suffix + ".tmp")
     await context.storage_state(path=str(temporary))
+    secure_file(temporary)
     os.replace(temporary, state_path)
+    secure_file(state_path)
 
 
 async def renew(args: argparse.Namespace) -> int:
+    apply_private_umask()
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
     state_path = Path(args.state).expanduser()
-    state_path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(state_path.parent)
+    ensure_private_dir(result_path.parent)
     _clear_screenshot(result_path)
 
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
@@ -160,10 +163,7 @@ async def renew(args: argparse.Namespace) -> int:
 
                     await page.wait_for_timeout(2000)
 
-                screenshot = await _capture_screenshot(page, result_path)
                 message = f"tempo esgotado aguardando o login e a abertura de {menu_hint}"
-                if screenshot:
-                    message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)
                 return 5
             except Exception as exc:  # noqa: BLE001
@@ -171,10 +171,7 @@ async def renew(args: argparse.Namespace) -> int:
                     message = "navegador foi fechado; tente novamente sem fechar a janela"
                     write_result(result_path, "error", message, started_at)
                     return 1
-                screenshot = await _capture_screenshot(page, result_path)
                 message = f"falha na renovação da Allianz ({exc.__class__.__name__})"
-                if screenshot:
-                    message += f"; screenshot: {screenshot}"
                 write_result(result_path, "error", message, started_at)
                 return 1
             finally:

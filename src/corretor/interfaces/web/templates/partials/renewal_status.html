@@ -8,16 +8,16 @@
   {% if status == 'running' %}
   <div class="flash warning">
     <strong>Renovação em andamento.</strong>
-    {{ renewal.message }}
+    {{ renewal.message|redact_urls }}
   </div>
   <p class="muted small">Aguardando login… esta tela atualiza sozinha.</p>
   {% elif status == 'success' %}
   <div class="flash success">
-    <strong>Sessão renovada.</strong> {{ renewal.message }}
+    <strong>Sessão renovada.</strong> {{ renewal.message|redact_urls }}
   </div>
   <a class="btn primary" href="/">Ir ao painel e coletar</a>
   {% elif status in ('error', 'captcha', 'credentials') %}
-  <div class="flash error">{{ renewal.message }}</div>
+  <div class="flash error">{{ renewal.message|redact_urls }}</div>
   {% if auto_available %}
   <form hx-post="/sessions/{{ slug }}/auto-login"
         hx-target="#renewal-status" hx-swap="outerHTML">
@@ -31,7 +31,7 @@
   </form>
   {% endif %}
   {% elif status == 'disabled' %}
-  <div class="flash warning">{{ renewal.message }}</div>
+  <div class="flash warning">{{ renewal.message|redact_urls }}</div>
   {% else %}
   {% if auto_available %}
   <form hx-post="/sessions/{{ slug }}/auto-login"

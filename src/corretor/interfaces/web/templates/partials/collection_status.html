@@ -22,12 +22,10 @@
     {% endif %}
   </div>
   {% if job.total %}
-  <div class="progress" role="progressbar"
-       aria-valuemin="0" aria-valuemax="{{ job.total }}"
-       aria-valuenow="{{ job.completed }}"
-       aria-label="Progresso da atualização">
-    <span style="width: {{ job.progress_percent }}%"></span>
-  </div>
+  <progress class="progress" max="{{ job.total }}" value="{{ job.completed }}"
+            aria-label="Progresso da atualização">
+    {{ job.completed }} de {{ job.total }}
+  </progress>
   {% endif %}
   {% else %}
   <div class="status-line">

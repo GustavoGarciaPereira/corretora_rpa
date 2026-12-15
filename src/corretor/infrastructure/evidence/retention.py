@@ -44,7 +44,10 @@ def purge_capture_dirs(
     root = Path(output_root).expanduser()
     if not root.exists():
         return 0
-    cutoff = (now or datetime.now(UTC)) - timedelta(days=retention_days)
+    moment = now or datetime.now(UTC)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    cutoff = moment - timedelta(days=retention_days)
     removed = 0
     for slug_dir in root.iterdir():
         if not slug_dir.is_dir():

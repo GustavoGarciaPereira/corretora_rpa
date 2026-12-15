@@ -14,7 +14,13 @@ from corretor.domain.errors import NotFoundError
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 
-from .access import LOCAL_ONLY_DETAIL, is_local_request, origin_is_same_site
+from .access import (
+    HOST_NOT_ALLOWED_DETAIL,
+    LOCAL_ONLY_DETAIL,
+    is_allowed_host,
+    is_local_request,
+    origin_is_same_site,
+)
 from .filters import register_filters
 from .routes import ROUTERS
 
@@ -39,10 +45,8 @@ _SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
     "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self' 'unsafe-inline' "
-        "https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' "
-        "https://cdn.jsdelivr.net; img-src 'self' data: "
-        "https://fastapi.tiangolo.com; font-src 'self'; connect-src 'self'; "
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "img-src 'self'; font-src 'self'; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     ),
 }
@@ -58,6 +62,16 @@ def configure_logging(level: str) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    if settings.environment == "development":
+        logger.warning(
+            "ENVIRONMENT=development: /docs, /redoc e /openapi.json habilitados; "
+            "use production fora do desenvolvimento"
+        )
+    if not settings.panel_local_only:
+        logger.warning(
+            "PANEL_LOCAL_ONLY=false: painel sem autenticação acessível fora do loopback; "
+            "use VPN/SSH e a autenticação da Etapa 2"
+        )
     container = Container(settings)
 
     @asynccontextmanager
@@ -124,6 +138,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if "text/html" in request.headers.get("accept", "").lower():
             return HTMLResponse(_LOCAL_ONLY_HTML, status_code=403)
         return JSONResponse({"detail": LOCAL_ONLY_DETAIL}, status_code=403)
+
+    @app.middleware("http")
+    async def reject_untrusted_host(request: Request, call_next):
+        host_header = request.headers.get("host", "")
+        if not is_allowed_host(host_header, settings.panel_allowed_hosts):
+            return JSONResponse({"detail": HOST_NOT_ALLOWED_DETAIL}, status_code=403)
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

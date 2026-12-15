@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[4]
@@ -13,17 +13,20 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        extra="ignore",
+        extra="forbid",
     )
 
     app_name: str = "Corretor RPA"
-    environment: str = "development"
+    environment: str = "production"
     panel_local_only: bool = True
+    panel_allowed_hosts: str = "localhost,127.0.0.1,[::1]"
     log_level: str = "INFO"
 
     database_url: str = f"sqlite:///{BASE_DIR / 'data' / 'corretor.db'}"
     evidence_dir: Path = BASE_DIR / "data" / "evidence"
+    discovery_dir: Path = BASE_DIR / "data" / "discovery"
     evidence_retention_days: int = Field(default=90, ge=1)
+    screenshot_retention_days: int = Field(default=7, ge=1)
 
     enable_scheduler: bool = False
     scheduler_hour: int = 8
@@ -113,6 +116,15 @@ class Settings(BaseSettings):
     allianz_auto_login_timeout_s: int = 120
     allianz_auto_login_manual_fallback_s: int = 0
     allianz_auto_login_cooldown_s: int = 300
+
+    @field_validator("environment", mode="before")
+    @classmethod
+    def _validate_environment(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value not in {"development", "production"}:
+            raise ValueError("ENVIRONMENT deve ser 'development' ou 'production'")
+        return value
 
     @property
     def plugin_path_list(self) -> list[Path]:

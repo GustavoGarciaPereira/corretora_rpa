@@ -950,18 +950,32 @@ tr.row-overdue:hover {
 }
 
 .collection-status .progress {
+  appearance: none;
+  -webkit-appearance: none;
   background: var(--border);
+  border: 0;
   border-radius: 999px;
+  display: block;
   height: 6px;
   margin-top: 10px;
   overflow: hidden;
+  width: 100%;
 }
 
-.collection-status .progress span {
+.collection-status .progress::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.collection-status .progress::-webkit-progress-value {
   background: var(--info);
-  display: block;
-  height: 100%;
+  border-radius: 999px;
   transition: width 0.3s ease;
+}
+
+.collection-status .progress::-moz-progress-bar {
+  background: var(--info);
+  border-radius: 999px;
 }
 
 .collection-status .spinner {

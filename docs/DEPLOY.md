@@ -19,13 +19,41 @@ Configuração recomendada no `.env`:
 ```dotenv
 ENVIRONMENT=production
 SESSION_RENEWAL_LOCAL_ONLY=true
+PANEL_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]
 ```
 
 Com `ENVIRONMENT=production`, `/docs`, `/redoc` e `/openapi.json` ficam
-desabilitados (404).
+desabilitados (404). O default do `Settings` já é `production`.
+
+O header `Host` é validado contra `PANEL_ALLOWED_HOSTS` (proteção contra DNS
+rebinding). O padrão aceita apenas `localhost`, `127.0.0.1` e `[::1]`; se o
+painel for acessado por um nome/IP da LAN ou por um proxy, inclua esse host
+explicitamente na lista (separada por vírgulas). Hosts não listados recebem
+403, inclusive em `/health`.
 
 O app **não lê `X-Forwarded-For` por conta própria**. Um header forjado não
 burla o gate; o endereço considerado é sempre o do socket.
+
+## Permissões e segredos locais
+
+- O app e os scripts em `tools/` aplicam `umask 077` e gravam evidências,
+  `state.json`, resultados de renovação, screenshots e o banco SQLite com
+  permissão `0600` (diretórios de dados `0700`).
+- O startup registra aviso se `.env`, `data/` ou arquivos de sessão estiverem
+  legíveis pelo grupo/outros; corrija com:
+
+  ```bash
+  chmod 600 .env senha links.txt
+  find data -type d -exec chmod 700 {} +
+  find data -type f -exec chmod 600 {} +
+  ```
+
+- `Settings` usa `extra="forbid"`: chaves desconhecidas no `.env` derrubam o
+  startup com erro explícito (evita configuração ignorada por engano).
+- O expurgo de evidências, capturas de `data/discovery` e screenshots roda no
+  startup, após cada coleta e no `purge-evidence`, mesmo com o scheduler
+  desligado. Screenshots de falha usam `SCREENSHOT_RETENTION_DAYS` (padrão 7
+  dias); evidências e descobertas usam `EVIDENCE_RETENTION_DAYS` (padrão 90).
 
 ## Reverse proxy no mesmo host
 
@@ -62,8 +90,11 @@ uv run uvicorn corretor.main:app \
 
 - [ ] `SESSION_RENEWAL_LOCAL_ONLY=true`.
 - [ ] `ENVIRONMENT=production` (docs automáticas fechadas).
+- [ ] `PANEL_ALLOWED_HOSTS` contém apenas os hosts legítimos (loopback e, se
+  houver, o nome do proxy/LAN).
 - [ ] Proxy configurado com `--proxy-headers` e `forwarded-allow-ips` restrito.
 - [ ] Autenticação/CSRF da Etapa 2 concluídos antes de qualquer acesso remoto.
-- [ ] `data/`, `.env`, banco e evidências fora do versionamento.
-- [ ] Retenção de evidências e screenshots de sessão validada
+- [ ] `data/`, `.env`, banco e evidências fora do versionamento e com
+  permissões `600`/`700`; chaves desconhecidas/legadas removidas do `.env`.
+- [ ] Retenção de evidências, descobertas e screenshots validada
   (`corretor purge-evidence`).

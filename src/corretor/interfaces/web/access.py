@@ -14,6 +14,42 @@ from .dependencies import get_container
 # aplicação em produção.
 LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "testclient"})
 LOCAL_ONLY_DETAIL = "Conexões só podem ser gerenciadas a partir da máquina local"
+HOST_NOT_ALLOWED_DETAIL = "Host não permitido"
+
+
+def _hostname(value: str) -> str | None:
+    candidate = value.strip().lower()
+    if not candidate:
+        return None
+    if any(ch.isspace() for ch in candidate):
+        return None
+    if any(ch in candidate for ch in ("/", "?", "#", "@", "\\")):
+        return None
+    try:
+        parsed = urlsplit(f"//{candidate}")
+        _ = parsed.port
+    except ValueError:
+        return None
+    if parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password:
+        return None
+    return parsed.hostname
+
+
+def parse_allowed_hosts(raw: str) -> frozenset[str]:
+    hosts: set[str] = set()
+    for part in raw.split(","):
+        hostname = _hostname(part)
+        if hostname:
+            hosts.add(hostname)
+    return frozenset(hosts)
+
+
+def is_allowed_host(host_header: str, allowed_hosts: str) -> bool:
+    """Valida o header Host contra a allowlist (proteção contra DNS rebinding)."""
+    hostname = _hostname(host_header)
+    if hostname is None:
+        return False
+    return hostname in parse_allowed_hosts(allowed_hosts)
 
 
 def is_local_request(request: Request) -> bool:
@@ -70,10 +106,13 @@ def origin_is_same_site(origin: str, host_header: str, request_scheme: str) -> b
 
 
 __all__ = [
+    "HOST_NOT_ALLOWED_DETAIL",
     "LOCAL_HOSTS",
     "LOCAL_ONLY_DETAIL",
+    "is_allowed_host",
     "is_local_request",
     "origin_is_same_site",
+    "parse_allowed_hosts",
     "require_local_access",
     "require_local_for_auto_renew",
 ]

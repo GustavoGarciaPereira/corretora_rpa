@@ -22,11 +22,18 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+from corretor.application.logic import redact_url, redact_urls
 from corretor.infrastructure.bradesco_login import digits_only, is_logged_in_page
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.credentials import (
     CredentialsError,
     resolve_bradesco_credentials,
+)
+from corretor.infrastructure.file_security import (
+    apply_private_umask,
+    ensure_private_dir,
+    secure_file,
+    write_private_atomic,
 )
 
 MANUAL_ATTEMPTS = 3
@@ -38,16 +45,16 @@ def write_result(
     message: str,
     started_at: datetime,
 ) -> None:
-    result_path.parent.mkdir(parents=True, exist_ok=True)
     document = {
         "status": status,
-        "message": message,
+        "message": redact_urls(message),
         "started_at": started_at.isoformat(),
         "finished_at": datetime.now(UTC).isoformat(),
     }
-    temporary = result_path.with_suffix(result_path.suffix + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, result_path)
+    write_private_atomic(
+        result_path,
+        json.dumps(document, ensure_ascii=False, indent=2),
+    )
 
 
 async def _visible(page, selector: str) -> bool:
@@ -233,12 +240,23 @@ def _clear_screenshot(result_path: Path) -> None:
     result_path.with_suffix(".png").unlink(missing_ok=True)
 
 
-async def _capture_screenshot(page, result_path: Path) -> str:
+async def _capture_screenshot(
+    page,
+    result_path: Path,
+    *,
+    credentials_entered: bool,
+) -> str:
+    # Depois de digitar CPF/senha (ou abrir o fallback manual) um screenshot
+    # full-page pode conter dados pessoais; nesse caso não captura.
+    if credentials_entered:
+        return ""
     screenshot_path = result_path.with_suffix(".png")
+    ensure_private_dir(result_path.parent)
     try:
         await page.screenshot(path=str(screenshot_path), full_page=True)
     except Exception:  # noqa: BLE001
         return ""
+    secure_file(screenshot_path)
     return str(screenshot_path)
 
 
@@ -247,13 +265,19 @@ async def _unexpected_state(
     result_path: Path,
     started_at: datetime,
     stage: str,
+    *,
+    credentials_entered: bool = False,
 ) -> int:
     try:
         title = await page.title()
     except Exception:  # noqa: BLE001
         title = ""
-    screenshot = await _capture_screenshot(page, result_path)
-    details = f"layout inesperado {stage} (URL: {page.url}"
+    screenshot = await _capture_screenshot(
+        page,
+        result_path,
+        credentials_entered=credentials_entered,
+    )
+    details = f"layout inesperado {stage} (URL: {redact_url(page.url)}"
     if title:
         details += f"; título: {title}"
     if screenshot:
@@ -270,9 +294,12 @@ async def _save_success(
     result_path: Path,
     started_at: datetime,
 ) -> int:
+    ensure_private_dir(state_path.parent)
     temporary = state_path.with_suffix(state_path.suffix + ".tmp")
     await context.storage_state(path=str(temporary))
+    secure_file(temporary)
     os.replace(temporary, state_path)
+    secure_file(state_path)
     _clear_screenshot(result_path)
     write_result(
         result_path,
@@ -284,11 +311,14 @@ async def _save_success(
 
 
 async def auto_login(args: argparse.Namespace) -> int:
+    apply_private_umask()
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
     state_path = Path(args.state).expanduser()
-    state_path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(state_path.parent)
+    ensure_private_dir(result_path.parent)
     _clear_screenshot(result_path)
+    credentials_entered = False
 
     settings = Settings()
     try:
@@ -342,7 +372,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                 step = await _wait_for_login_step(page, timeout=30)
                 if step is None:
                     return await _unexpected_state(
-                        page, result_path, started_at, "na página inicial"
+                        page,
+                        result_path,
+                        started_at,
+                        "na página inicial",
+                        credentials_entered=credentials_entered,
                     )
 
                 deadline = time.monotonic() + args.timeout
@@ -354,8 +388,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                     stage = value
 
                 async def start_manual(reason: str) -> float | None:
+                    nonlocal credentials_entered
                     if manual_fallback_s <= 0:
                         return None
+                    # O operador pode digitar credenciais no navegador visível.
+                    credentials_entered = True
                     write_result(
                         result_path,
                         "running",
@@ -406,6 +443,7 @@ async def auto_login(args: argparse.Namespace) -> int:
                                 return failed
                             break
                         stage = "preenchendo CPF/CNPJ"
+                        credentials_entered = True
                         if not await _fill_initial(page, login, set_stage):
                             write_result(
                                 result_path,
@@ -429,6 +467,7 @@ async def auto_login(args: argparse.Namespace) -> int:
                                 return failed
                             break
                         stage = "preenchendo CPF e senha"
+                        credentials_entered = True
                         if not await _fill_password(page, user, credentials.password, set_stage):
                             write_result(
                                 result_path,
@@ -451,6 +490,7 @@ async def auto_login(args: argparse.Namespace) -> int:
                                 return failed
                             break
                         stage = "preenchendo a senha"
+                        credentials_entered = True
                         if not await _fill_first_page_password(page, credentials.password):
                             write_result(
                                 result_path,
@@ -479,7 +519,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                             )
                         await page.wait_for_timeout(1000)
 
-                screenshot = await _capture_screenshot(page, result_path)
+                screenshot = await _capture_screenshot(
+                    page,
+                    result_path,
+                    credentials_entered=credentials_entered,
+                )
                 message = "tempo esgotado aguardando o login automático"
                 if manual_deadline is not None:
                     message = "tempo esgotado aguardando a conclusão manual"
@@ -488,7 +532,11 @@ async def auto_login(args: argparse.Namespace) -> int:
                 write_result(result_path, "error", message, started_at)
                 return 5
             except Exception as exc:  # noqa: BLE001
-                screenshot = await _capture_screenshot(page, result_path)
+                screenshot = await _capture_screenshot(
+                    page,
+                    result_path,
+                    credentials_entered=credentials_entered,
+                )
                 message = f"falha no login automático em {stage} ({exc.__class__.__name__})"
                 if screenshot:
                     message += f"; screenshot: {screenshot}"
