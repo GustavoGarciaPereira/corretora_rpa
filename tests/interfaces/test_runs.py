@@ -17,6 +17,7 @@ def _add_run(
     seconds: int,
     status: RunStatus = RunStatus.SUCCESS,
     error: str = "",
+    evidence_path: str = "",
     items: int = 0,
 ) -> None:
     run = store.start_run(insurer.id, started_at)
@@ -28,7 +29,7 @@ def _add_run(
         new_count=0,
         resolved_count=0,
         error=error,
-        evidence_path="",
+        evidence_path=evidence_path,
     )
 
 
@@ -49,6 +50,7 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
                 seconds=45,
                 status=RunStatus.FAILED,
                 error="sessão do Bradesco expirada",
+                evidence_path="data/evidence/000001-bradesco.json",
             )
             _add_run(
                 store,
@@ -89,6 +91,11 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         rows = failed_soup.select("#runs-content table.data tbody tr")
         assert len(rows) == 1
         assert "sessão do Bradesco expirada" in rows[0].get_text()
+        error_cell = rows[0].select_one(".error-cell")
+        assert error_cell is not None
+        assert error_cell.select_one("pre") is None
+        assert error_cell.get_text().count("sessão do Bradesco expirada") == 1
+        assert "Evidência:" in error_cell.get_text()
         assert "Limpar filtros" in failed.text
 
         recent = client.get("/runs", params={"period": "7"})
@@ -109,6 +116,35 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         assert actions.get("hx-swap-oob") == "true"
         assert "Limpar filtros" in actions.get_text()
         assert len(partial_soup.select("table.data tbody tr")) == 2
+
+
+def test_coletas_mostra_erro_longo_truncado_no_resumo_e_completo_no_detalhe(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        long_error = "falha " + ("detalhe muito longo " * 8)
+        with container.session() as store:
+            store.create_insurer("allianz", "Allianz Seguros", "allianz")
+            allianz = store.get_insurer_by_slug("allianz")
+            _add_run(
+                store,
+                allianz,
+                container.clock.now() - timedelta(minutes=5),
+                seconds=2,
+                status=RunStatus.NEEDS_ATTENTION,
+                error=long_error,
+            )
+
+        page = client.get("/runs")
+        assert page.status_code == 200
+        soup = BeautifulSoup(page.text, "html.parser")
+        error_cell = soup.select_one(".error-cell")
+        assert error_cell is not None
+        summary = error_cell.select_one("summary")
+        pre = error_cell.select_one("pre")
+        assert summary is not None and pre is not None
+        assert len(summary.get_text()) < len(long_error)
+        assert pre.get_text() == long_error
 
 
 def test_coletas_pagina_e_preserva_filtros(settings) -> None:
