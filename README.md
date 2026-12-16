@@ -284,7 +284,9 @@ uv run python -m corretor.cli seed
 uv run uvicorn corretor.main:app --reload
 ```
 
-Acesse `http://127.0.0.1:8000`.
+Acesse `http://127.0.0.1:8000`. Para operação contínua (sem `--reload`, com
+reinício automático e scheduler), use o unit `deploy/corretor-panel.service`
+descrito em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ### Comandos úteis
 
@@ -302,7 +304,9 @@ uv run ruff check . && uv run ruff format --check .
 
 `ENVIRONMENT` (padrão `production`), `PANEL_ALLOWED_HOSTS`, `DATABASE_URL`, `EVIDENCE_DIR`, `DISCOVERY_DIR`, `EVIDENCE_RETENTION_DAYS`, `SCREENSHOT_RETENTION_DAYS`,
 `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`,
-`TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`, `LOG_LEVEL`,
+`TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`,
+`BACKGROUND_COLLECTION_ENABLED`, `COLLECTION_TIMEOUT_S` (watchdog da coleta,
+padrão 900s), `LOG_LEVEL`,
 `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,

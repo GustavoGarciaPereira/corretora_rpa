@@ -131,6 +131,114 @@ def test_runner_nao_cria_job_duplicado_enquanto_roda() -> None:
         runner.shutdown()
 
 
+def test_runner_enfileira_pedido_diferente_em_vez_de_descartar() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingHost(FakeHost):
+        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+            if slug == "alfa":
+                started.set()
+                release.wait(timeout=5)
+            return super().collect(
+                slug,
+                auto_renew=auto_renew,
+                wait_for_renewal=wait_for_renewal,
+            )
+
+    host = BlockingHost([("alfa", "Alfa"), ("beta", "Beta")])
+    runner = CollectionJobRunner(host)
+    try:
+        first = runner.submit_one("alfa", name="Alfa")
+        assert started.wait(timeout=5)
+        second = runner.submit_one("beta", name="Beta")
+
+        assert second.id != first.id
+        assert second.status is CollectionJobStatus.QUEUED
+        assert runner.queued_count() == 1
+
+        release.set()
+        assert runner.wait(first.id, timeout=5) is not None
+        finished = runner.wait(second.id, timeout=5)
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.SUCCESS
+        assert [outcome.insurer_slug for outcome in finished.outcomes] == ["beta"]
+        assert [call[0] for call in host.calls if call[0] in {"alfa", "beta"}] == [
+            "alfa",
+            "beta",
+        ]
+    finally:
+        release.set()
+        runner.shutdown()
+
+
+def test_runner_timeout_marca_falha_e_aborta_coleta() -> None:
+    started = threading.Event()
+    release = threading.Event()
+    aborted: list[str] = []
+
+    class StuckHost(FakeHost):
+        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+            started.set()
+            release.wait(timeout=5)
+            return super().collect(
+                slug,
+                auto_renew=auto_renew,
+                wait_for_renewal=wait_for_renewal,
+            )
+
+        def abort_collection(self, slug: str) -> None:
+            aborted.append(slug)
+
+    host = StuckHost([("alfa", "Alfa")])
+    runner = CollectionJobRunner(host, timeout_s=0.1)
+    try:
+        job = runner.submit_one("alfa", name="Alfa")
+        assert started.wait(timeout=5)
+        finished = runner.wait(job.id, timeout=5)
+
+        assert finished is not None
+        assert finished.status is CollectionJobStatus.FAILED
+        assert "tempo limite" in finished.error
+        assert finished.outcomes[0].status is RunStatus.FAILED
+        assert "tempo limite" in finished.outcomes[0].error
+        assert aborted == ["alfa"]
+    finally:
+        release.set()
+        runner.shutdown()
+
+
+def test_runner_shutdown_falha_jobs_na_fila() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingHost(FakeHost):
+        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+            started.set()
+            release.wait(timeout=5)
+            return super().collect(
+                slug,
+                auto_renew=auto_renew,
+                wait_for_renewal=wait_for_renewal,
+            )
+
+    host = BlockingHost([("alfa", "Alfa"), ("beta", "Beta")])
+    runner = CollectionJobRunner(host)
+    try:
+        first = runner.submit_one("alfa", name="Alfa")
+        assert started.wait(timeout=5)
+        queued = runner.submit_one("beta", name="Beta")
+        runner.shutdown()
+
+        pending = runner.get(queued.id)
+        assert pending is not None
+        assert pending.status is CollectionJobStatus.FAILED
+        assert "desligamento" in pending.error
+        assert first.id != queued.id
+    finally:
+        release.set()
+
+
 def test_runner_submit_one_coleta_apenas_um() -> None:
     host = FakeHost([("alfa", "Alfa"), ("beta", "Beta")])
     runner = CollectionJobRunner(host)

@@ -2,6 +2,20 @@
 <div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
+{% if show_overdue_cta %}
+<div class="flash warning" role="status">
+  <strong>{{ overdue_action_count|pluralize("pendência vencida precisa", "pendências vencidas precisam") }} de ação.</strong>
+  <a href="{{ overdue_cta_url }}">Ver em Precisa de ação</a>.
+</div>
+{% endif %}
+
+{% if auto_collection.warning %}
+<div class="flash warning" role="status">
+  {{ auto_collection.warning }}
+  <a href="/plugins">Ver seguradoras</a>.
+</div>
+{% endif %}
+
 {% if job %}
 {% include "partials/collection_status.html" %}
 {% endif %}

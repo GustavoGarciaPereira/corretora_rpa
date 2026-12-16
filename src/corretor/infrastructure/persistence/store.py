@@ -280,11 +280,20 @@ class SqlAlchemyStore:
             model.last_success_at = last_success_at
         self.session.commit()
 
-    def fail_running_runs(self, finished_at: datetime, error: str) -> int:
-        """Fecha execuções que ficaram RUNNING após um reinício do processo."""
-        models = self.session.scalars(
-            select(CollectionRunModel).where(CollectionRunModel.status == RunStatus.RUNNING.value)
-        ).all()
+    def fail_running_runs(
+        self,
+        finished_at: datetime,
+        error: str,
+        *,
+        insurer_id: int | None = None,
+    ) -> int:
+        """Fecha execuções que ficaram RUNNING após um reinício ou timeout."""
+        stmt = select(CollectionRunModel).where(
+            CollectionRunModel.status == RunStatus.RUNNING.value
+        )
+        if insurer_id is not None:
+            stmt = stmt.where(CollectionRunModel.insurer_id == insurer_id)
+        models = self.session.scalars(stmt).all()
         for model in models:
             model.status = RunStatus.FAILED.value
             model.finished_at = finished_at
@@ -542,6 +551,20 @@ class SqlAlchemyStore:
             _view(pendency, installment, policy, insurer, today)
             for pendency, installment, policy, insurer in rows
         ]
+
+    def count_by_status(self, filters: PendencyFilters, status: WorkflowStatus) -> int:
+        """Conta pendências em um status dentro do escopo (sem filtro de status)."""
+        stmt = (
+            select(func.count(PendencyModel.id))
+            .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
+            .join(PolicyModel, PolicyModel.id == InstallmentModel.policy_id)
+            .join(InsurerModel, InsurerModel.id == PolicyModel.insurer_id)
+            .where(PendencyModel.workflow_status == status.value)
+        )
+        conditions = _scope_conditions(filters)
+        if conditions:
+            stmt = stmt.where(*conditions)
+        return int(self.session.scalar(stmt) or 0)
 
     def summary(
         self,

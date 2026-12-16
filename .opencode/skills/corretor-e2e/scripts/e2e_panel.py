@@ -14,6 +14,7 @@ import csv
 import io
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -31,6 +32,16 @@ def count_rows(page) -> int:
     return page.locator(ROWS).count()
 
 
+def export_count(page, path: str, params: dict[str, str]) -> int:
+    """Conta linhas esperadas pela exportação CSV (evita contagens fixas de seed)."""
+    response = page.request.get(f"{BASE}{path}?{urlencode(params)}")
+    if response.status != 200:
+        raise SystemExit(f"falha ao consultar {path}: HTTP {response.status}")
+    text = response.text().lstrip("\ufeff")
+    table = list(csv.reader(io.StringIO(text), delimiter=";"))
+    return max(0, len(table) - 1)
+
+
 def main() -> int:
     if not ALLOW_WRITES:
         raise SystemExit("Defina E2E_ALLOW_WRITES=1 e use um painel com banco temporário.")
@@ -40,27 +51,35 @@ def main() -> int:
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
 
         step("dashboard inicial")
+        expected_open = export_count(page, "/export.csv", {"status": "ABERTAS"})
         page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
         expect(page.locator("#dashboard-content")).to_be_visible()
-        expect(page.locator(ROWS)).to_have_count(7)
+        expect(page.locator(ROWS)).to_have_count(expected_open)
         print("  rows:", count_rows(page))
 
         step("filtro por seguradora (Allianz)")
+        expected_allianz = export_count(
+            page, "/export.csv", {"status": "ABERTAS", "insurer": "allianz"}
+        )
         page.select_option("#insurer", "allianz")
         page.wait_for_function("() => location.search.includes('insurer=allianz')", timeout=15_000)
-        expect(page.locator(ROWS)).to_have_count(3)
+        expect(page.locator(ROWS)).to_have_count(expected_allianz)
         print("  allianz rows:", count_rows(page))
 
         step("filtro por seguradora (Bradesco)")
+        expected_bradesco = export_count(
+            page, "/export.csv", {"status": "ABERTAS", "insurer": "bradesco"}
+        )
         page.select_option("#insurer", "bradesco")
         page.wait_for_function("() => location.search.includes('insurer=bradesco')", timeout=15_000)
-        expect(page.locator(ROWS)).to_have_count(4)
+        expect(page.locator(ROWS)).to_have_count(expected_bradesco)
         print("  bradesco rows:", count_rows(page))
 
         step("busca textual")
+        expected_search = export_count(page, "/export.csv", {"status": "ABERTAS", "q": "Allianz"})
         page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
         page.locator("#q").press_sequentially("Allianz", delay=30)
-        expect(page.locator(ROWS)).to_have_count(3)
+        expect(page.locator(ROWS)).to_have_count(expected_search)
         print("  busca rows:", count_rows(page))
 
         step("detalhe da pendência")
@@ -84,16 +103,17 @@ def main() -> int:
 
         step("atualização rápida de status na linha (HTMX)")
         page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
-        expect(page.locator(ROWS)).to_have_count(7)
+        expect(page.locator(ROWS)).to_have_count(expected_open)
         row = page.locator(ROWS).last
         row.locator("select.status-select").select_option("EM_ANALISE")
         expect(row.locator("select.status-select")).to_have_value("EM_ANALISE", timeout=15_000)
         print("  htmx status ok")
 
         step("planilha e exportação")
+        expected_planilha = export_count(page, "/export-planilha.csv", {"status": "ABERTAS"})
         page.goto(BASE + "/planilha", wait_until="networkidle", timeout=60_000)
         plan_rows = page.locator("table.planilha-table tbody tr")
-        expect(plan_rows).to_have_count(7)
+        expect(plan_rows).to_have_count(expected_planilha)
         print("  planilha rows:", plan_rows.count())
         with page.expect_download(timeout=30_000) as download_info:
             page.get_by_role("link", name="Exportar planilha").click()

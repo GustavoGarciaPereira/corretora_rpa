@@ -42,6 +42,8 @@ class CollectionJob:
 
     @property
     def summary(self) -> str:
+        if self.status is CollectionJobStatus.QUEUED:
+            return "Aguardando na fila…"
         if self.running:
             return "Atualizando dados…"
         if self.status is CollectionJobStatus.SUCCESS:

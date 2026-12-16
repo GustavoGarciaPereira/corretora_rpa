@@ -7,7 +7,9 @@ from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
 from corretor.application.dto import (
+    ACTION_FILTER,
     OPEN_FILTER,
+    OVERDUE_FILTER,
     CollectionJob,
     InsurerHealth,
     PendencyFilters,
@@ -170,6 +172,21 @@ def dashboard_context(
     ]
     scoped_attention = [item for item in scoped_health if item.state.needs_attention]
     query = filter_query(filters)
+    scope_filters = PendencyFilters(
+        insurer_slug=filters.insurer_slug,
+        kind=filters.kind,
+        q=filters.q,
+    )
+    overdue_action_count = store.count_by_status(scope_filters, WorkflowStatus.VENCIDA)
+    action_query = urlencode(
+        {
+            "insurer": filters.insurer_slug,
+            "kind": filters.kind,
+            "status": ACTION_FILTER,
+            "q": filters.q,
+        }
+    )
+    overdue_cta_url = f"/?{action_query}"
     return {
         "request": request,
         "pendencies": store.list_pendencies(filters, today),
@@ -194,6 +211,12 @@ def dashboard_context(
         "error_items": _error_items(health),
         "renewal_watch": active_renewal_watch(container, health),
         "job": job or visible_job(container),
+        "auto_collection": container.auto_collection_status(),
+        "overdue_action_count": overdue_action_count,
+        "show_overdue_cta": (
+            filters.status in {OPEN_FILTER, OVERDUE_FILTER} and overdue_action_count > 0
+        ),
+        "overdue_cta_url": overdue_cta_url,
     }
 
 

@@ -55,7 +55,7 @@ class Container:
             "bradesco": self.renewal,
             "allianz": self.allianz_renewal,
         }
-        self.jobs = CollectionJobRunner(self)
+        self.jobs = CollectionJobRunner(self, timeout_s=settings.collection_timeout_s)
         self._scheduler: BackgroundScheduler | None = None
 
     def init_db(self) -> None:
@@ -72,10 +72,17 @@ class Container:
             )
         if recovered:
             logger.warning("%s execução(ões) interrompida(s) marcada(s) como falha", recovered)
+        self._recover_renewals()
         self.purge_evidence()
         self._warn_exposed_paths()
         if self.settings.seed_demo:
             self.seed_demo()
+
+    def _recover_renewals(self) -> None:
+        for slug, manager in self.renewals.items():
+            status = manager.recover()
+            if status.status in {"error", "captcha", "credentials"} and "expir" in status.message:
+                logger.warning("renovação de %s: %s", slug, status.message)
 
     def _warn_exposed_paths(self) -> None:
         state_paths = [self.settings.bradesco_state_path, self.settings.allianz_state_path]
@@ -152,6 +159,27 @@ class Container:
             status.message,
         )
         return False
+
+    def abort_collection(self, slug: str) -> None:
+        """Interrompe efeitos colaterais de uma coleta que excedeu o timeout."""
+        manager = self.renewals.get(slug)
+        if manager is not None:
+            manager.stop("coleta excedeu o tempo limite; renovação interrompida")
+        with self.session() as store:
+            insurer = store.get_insurer_by_slug(slug)
+            if insurer is None or insurer.id is None:
+                return
+            failed = store.fail_running_runs(
+                self.clock.now(),
+                "coleta excedeu o tempo limite; execução interrompida",
+                insurer_id=insurer.id,
+            )
+        if failed:
+            logger.warning(
+                "coleta de %s excedeu o tempo limite; %s execução(ões) marcada(s) como falha",
+                slug,
+                failed,
+            )
 
     def collect(
         self,
@@ -277,7 +305,14 @@ class Container:
         return self.clock.now() - timedelta(hours=self.settings.stale_after_hours)
 
     def run_daily_job(self) -> None:
-        outcomes = self.collect_all()
+        job = self.jobs.submit_all(include_discovery=False, auto_renew=True)
+        finished = self.jobs.wait(job.id, timeout=self.settings.collection_timeout_s + 60)
+        outcomes = list(finished.outcomes) if finished is not None else []
+        if finished is None or not finished.terminal:
+            logger.warning(
+                "coleta diária não terminou dentro do tempo limite de %ss",
+                self.settings.collection_timeout_s,
+            )
         overdue = self.mark_overdue()
         purged = self.purge_evidence()
         successes = sum(1 for outcome in outcomes if outcome.ok)
@@ -291,6 +326,62 @@ class Container:
             overdue,
             purged,
         )
+        if finished is not None and finished.error:
+            logger.warning("coleta diária: %s", finished.error)
+
+    def scheduler_status(self) -> dict[str, object]:
+        scheduler = self._scheduler
+        running = bool(scheduler is not None and scheduler.running)
+        next_run_at = None
+        if running and scheduler is not None:
+            job = scheduler.get_job("daily_collection")
+            if job is not None and job.next_run_time is not None:
+                next_run_at = job.next_run_time
+        return {
+            "enabled": self.settings.enable_scheduler,
+            "running": running,
+            "next_run_at": next_run_at,
+            "next_run_at_iso": next_run_at.isoformat() if next_run_at is not None else None,
+            "schedule": (
+                f"{self.settings.scheduler_hour:02d}:{self.settings.scheduler_minute:02d} "
+                f"({self.settings.timezone}; {self.settings.scheduler_days})"
+            ),
+        }
+
+    def auto_collection_status(self) -> dict[str, object]:
+        manifests = self.plugins.manifests()
+        visible = [
+            manifest
+            for manifest in manifests
+            if self.settings.environment == "development" or manifest.slug != "demo"
+        ]
+        ready = [manifest.name for manifest in visible if manifest.status == "ready"]
+        discovery = [manifest.name for manifest in visible if manifest.status == "discovery"]
+        disabled = [manifest.name for manifest in visible if manifest.status == "disabled"]
+        scheduler = self.scheduler_status()
+        warning = ""
+        homologation = ", ".join(discovery)
+        if not scheduler["enabled"]:
+            warning = "Atualização automática desligada (ENABLE_SCHEDULER=false)."
+            if not ready and discovery:
+                warning += (
+                    " Nenhuma seguradora pronta para coleta automática; "
+                    f"em homologação: {homologation}."
+                )
+        elif not scheduler["running"]:
+            warning = "Agendador configurado, mas não está em execução."
+        elif not ready and discovery:
+            warning = (
+                f"Nenhuma seguradora pronta para coleta automática; em homologação: {homologation}."
+            )
+        return {
+            "scheduler": scheduler,
+            "active": bool(scheduler["running"] and ready),
+            "ready": ready,
+            "discovery": discovery,
+            "disabled": disabled,
+            "warning": warning,
+        }
 
     def start_scheduler(self) -> None:
         if not self.settings.enable_scheduler or self._scheduler is not None:
@@ -303,6 +394,7 @@ class Container:
             id="daily_collection",
             max_instances=1,
             coalesce=True,
+            misfire_grace_time=3600,
         )
         scheduler.start()
         self._scheduler = scheduler
@@ -315,6 +407,11 @@ class Container:
 
     def shutdown(self) -> None:
         self.jobs.shutdown()
+        for manager in self.renewals.values():
+            try:
+                manager.stop()
+            except Exception:  # noqa: BLE001 - shutdown não pode falhar
+                logger.exception("falha ao encerrar renovação no shutdown")
         if self._scheduler is not None:
             self._scheduler.shutdown(wait=False)
             self._scheduler = None

@@ -658,3 +658,57 @@ def test_filtro_precisa_de_acao_inclui_abertas_e_vencidas(settings) -> None:
 
         vencidas = client.get("/?status=VENCIDAS")
         assert f'id="pendency-{target.id}"' not in vencidas.text
+
+
+def test_health_expoe_scheduler_fila_e_plugins(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        app.state.container.seed_demo()
+
+        health = client.get("/health").json()
+
+        assert health["scheduler"]["enabled"] is False
+        assert health["scheduler"]["running"] is False
+        assert health["collection"]["running"] is False
+        assert health["collection"]["queued"] == 0
+        assert health["collection"]["timeout_s"] == settings.collection_timeout_s
+        assert "scheduler_disabled" in health["warnings"]
+        assert "Seguradora Demo" in health["plugins"]["ready"]
+        assert health["renewals_running"] == []
+
+
+def test_dashboard_avisa_vencidas_quando_fila_aberta_esta_vazia(settings) -> None:
+    from corretor.application.dto import PendencyFilters
+    from corretor.domain.enums import WorkflowStatus
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        container.seed_demo()
+        with container.session() as store:
+            views = store.list_pendencies(PendencyFilters(), container.clock.today())
+            service = container.pendency_service(store)
+            for view in views:
+                service.update_status(view.id, WorkflowStatus.VENCIDA, note="teste")
+
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "precisam de ação" in home.text
+        assert "Ver em Precisa de ação" in home.text
+        assert "status=ACAO" in home.text
+
+        action = client.get("/", params={"status": "ACAO"})
+        assert action.status_code == 200
+        assert "Ver em Precisa de ação" not in action.text
+
+
+def test_plugins_mostra_estado_da_coleta_automatica(settings) -> None:
+    app = create_app(settings)
+    with TestClient(app) as client:
+        response = client.get("/plugins")
+
+        assert response.status_code == 200
+        assert "Coleta automática" in response.text
+        assert "Desligada" in response.text
+        assert "Agenda configurada" in response.text
+        assert "Prontas para coleta automática: Seguradora Demo" in response.text

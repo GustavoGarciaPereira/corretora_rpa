@@ -89,3 +89,38 @@ def test_forcar_expiracao_allianz(tmp_path) -> None:
     assert not manager.settings.allianz_state_path.exists()
     assert not manager.result_path.exists()
     assert manager.force_expire() is False
+
+
+def test_wait_timeout_allianz_encerra_worker_e_permite_nova_tentativa(
+    tmp_path, monkeypatch
+) -> None:
+    manager = AllianzRenewalManager(settings(tmp_path))
+    spawned: list[FakeProcess] = []
+    killed: list[tuple] = []
+
+    def fake_popen(*args, **kwargs):
+        process = FakeProcess(pid=21_000 + len(spawned))
+        spawned.append(process)
+        return process
+
+    monkeypatch.setattr(allianz_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(allianz_module, "credentials_available_allianz", lambda settings: True)
+    monkeypatch.setattr(
+        allianz_module,
+        "terminate_worker",
+        lambda pid, **kwargs: killed.append((pid, kwargs)) or True,
+    )
+
+    first = manager.start(auto=True)
+    assert first.status == "running"
+
+    timed_out = manager.wait(timeout=0)
+
+    assert timed_out.status == "error"
+    assert "tempo esgotado" in timed_out.message
+    assert killed and killed[0][0] == spawned[0].pid
+    assert manager.status().status == "error"
+
+    second = manager.start(auto=True)
+    assert second.status == "running"
+    assert len(spawned) == 2

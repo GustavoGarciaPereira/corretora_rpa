@@ -36,12 +36,17 @@ def test_collect_em_background_retorna_status_e_atualiza_painel(settings, monkey
 
         response = client.post("/collect")
         assert response.status_code == 200
-        assert "Atualizando dados" in response.text
+        assert "Atualizando dados" in response.text or "Aguardando na fila" in response.text
 
         job = container.jobs.latest()
         assert job is not None
         assert job.running is True
         assert started.wait(timeout=5)
+
+        health = client.get("/health").json()
+        assert health["collection"]["running"] is True
+        assert health["collection"]["job"]["id"] == job.id
+        assert health["collection"]["job"]["status"] in {"QUEUED", "RUNNING"}
 
         release.set()
         finished = container.jobs.wait(job.id, timeout=5)
@@ -85,7 +90,11 @@ def test_collect_one_em_background(settings, monkeypatch) -> None:
 
         response = client.post("/collect/demo?auto_renew=false")
         assert response.status_code == 200
-        assert "Atualizando dados" in response.text or "Atualização concluída" in response.text
+        assert (
+            "Atualizando dados" in response.text
+            or "Aguardando na fila" in response.text
+            or "Atualização concluída" in response.text
+        )
 
         job = container.jobs.latest()
         assert job is not None

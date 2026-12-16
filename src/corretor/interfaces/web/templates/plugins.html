@@ -14,6 +14,40 @@
 <div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
+<section class="panel" aria-labelledby="auto-collection-title">
+  <div class="panel-header">
+    <strong id="auto-collection-title">Coleta automática</strong>
+    {% if auto_collection.scheduler.running %}
+    <span class="badge success">Ativa</span>
+    {% elif auto_collection.scheduler.enabled %}
+    <span class="badge warn">Configurada, sem execução</span>
+    {% else %}
+    <span class="badge muted">Desligada</span>
+    {% endif %}
+  </div>
+  {% if auto_collection.scheduler.running %}
+  <p class="muted small">
+    Próxima execução: {{ auto_collection.scheduler.next_run_at|datetimebr }}
+    · {{ auto_collection.scheduler.schedule }}
+  </p>
+  {% else %}
+  <p class="muted small">
+    Agenda configurada: {{ auto_collection.scheduler.schedule }}.
+    Para ativar, use ENABLE_SCHEDULER=true.
+  </p>
+  {% endif %}
+  <p class="small">
+    {% if auto_collection.ready %}
+    Prontas para coleta automática: {{ auto_collection.ready|join(", ") }}.
+    {% else %}
+    Nenhuma seguradora pronta para coleta automática.
+    {% endif %}
+    {% if auto_collection.discovery %}
+    Em homologação (coleta manual): {{ auto_collection.discovery|join(", ") }}.
+    {% endif %}
+  </p>
+</section>
+
 {% if job %}
 {% set mode = 'plugins' %}
 {% include "partials/collection_status.html" %}

@@ -211,3 +211,75 @@ def test_cooldown_expira(tmp_path, monkeypatch) -> None:
 
     assert status.status == "running"
     assert len(spawned) == 1
+
+
+def test_renovacao_expirada_mata_worker_e_vira_erro(tmp_path) -> None:
+    import subprocess
+    import sys
+    import time
+
+    manager = SessionRenewalManager(settings(tmp_path))
+    script = tmp_path / "renew_bradesco.py"
+    script.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    process = subprocess.Popen(
+        [sys.executable, str(script)],
+        start_new_session=True,
+    )
+    try:
+        started = datetime.now(UTC) - timedelta(seconds=manager._max_runtime_s() + 5)
+        manager.result_path.parent.mkdir(parents=True, exist_ok=True)
+        manager.result_path.write_text(
+            json.dumps(
+                {
+                    "status": "running",
+                    "message": "antiga",
+                    "started_at": started.isoformat(),
+                    "finished_at": started.isoformat(),
+                    "pid": process.pid,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        status = manager.status()
+
+        assert status.status == "error"
+        assert "expirou" in status.message
+        deadline = time.monotonic() + 3
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert process.poll() is not None
+        assert manager._read() is not None
+        assert manager._read().status == "error"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def test_wait_timeout_encerra_worker_e_permite_nova_tentativa(tmp_path, monkeypatch) -> None:
+    manager = SessionRenewalManager(settings(tmp_path))
+    spawned: list[FakeProcess] = []
+    killed: list[tuple] = []
+    monkeypatch.setattr(renewal_module.subprocess, "Popen", _fake_popen(spawned))
+    monkeypatch.setattr(renewal_module, "credentials_available", lambda settings: True)
+    monkeypatch.setattr(
+        renewal_module,
+        "terminate_worker",
+        lambda pid, **kwargs: killed.append((pid, kwargs)) or True,
+    )
+
+    first = manager.start(auto=True)
+    assert first.status == "running"
+
+    timed_out = manager.wait(timeout=0)
+
+    assert timed_out.status == "error"
+    assert "tempo esgotado" in timed_out.message
+    assert killed and killed[0][0] == spawned[0].pid
+    assert killed[0][1]["trusted"] is True
+    assert manager.status().status == "error"
+
+    second = manager.start(auto=True)
+    assert second.status == "running"
+    assert len(spawned) == 2

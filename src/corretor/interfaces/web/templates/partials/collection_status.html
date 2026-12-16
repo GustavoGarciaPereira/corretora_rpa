@@ -15,15 +15,15 @@
   {% if job.running %}
   <div class="status-line">
     <span class="spinner" aria-hidden="true"></span>
-    <strong>Atualizando dados…</strong>
-    {% if job.total %}
+    <strong>{{ job.summary }}</strong>
+    {% if job.total and job.status.value != 'QUEUED' %}
     <span class="muted">{{ job.completed }} de {{ job.total }}</span>
     {% endif %}
     {% if job.current_name %}
     <span class="muted">· {{ job.current_name }}</span>
     {% endif %}
   </div>
-  {% if job.total %}
+  {% if job.total and job.status.value != 'QUEUED' %}
   <progress class="progress" max="{{ job.total }}" value="{{ job.completed }}"
             aria-label="Progresso da atualização">
     {{ job.completed }} de {{ job.total }}

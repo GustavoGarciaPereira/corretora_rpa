@@ -86,6 +86,37 @@ uv run uvicorn corretor.main:app \
   o cliente real seja loopback (`SESSION_RENEWAL_LOCAL_ONLY=true`). Para acesso
   da equipe, espere a autenticação da Etapa 2.
 
+## Execução contínua (systemd)
+
+O painel não deve rodar com `--reload` nem preso a um terminal: fechar o
+terminal ou alterar um arquivo derruba o processo e interrompe coletas e
+renovações que estavam em memória. Use o unit de usuário em
+`deploy/corretor-panel.service`:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/corretor-panel.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now corretor-panel
+# mantém o serviço ativo após logout, se necessário
+loginctl enable-linger "$USER"
+systemctl --user status corretor-panel
+journalctl --user -u corretor-panel -f
+```
+
+O unit usa `WorkingDirectory=%h/rpas/corretor`, lê `%h/rpas/corretor/.env`
+(mantenha `chmod 600`) e inicia `uvicorn corretor.main:app --host 127.0.0.1
+--port 8000` com `Restart=always`. Se o portal exigir navegador visível
+(`BRADESCO_HEADLESS=false`), rode o serviço dentro de Xvfb/noVNC ou ajuste o
+unit conforme a máquina; `BRADESCO_AUTO_LOGIN_HEADLESS=true` e
+`ALLIANZ_AUTO_LOGIN_HEADLESS=true` são os padrões para servidor.
+
+O scheduler embutido só roda com `ENABLE_SCHEDULER=true` **e** com pelo menos
+um plugin `ready` cadastrado no banco. O contrário aparece em `/health`
+(`warnings`, `scheduler`, `plugins`) e em `/plugins`. Use
+`COLLECTION_TIMEOUT_S` (padrão 900s) para limitar o tempo de cada coleta; o
+watchdog encerra também o worker de renovação ligado à coleta expirada.
+
 ## Checklist antes de expor na LAN
 
 - [ ] `SESSION_RENEWAL_LOCAL_ONLY=true`.

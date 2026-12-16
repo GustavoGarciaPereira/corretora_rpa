@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from corretor.application.logic import redact_urls
 from .config import Settings
 from .credentials import credentials_available_allianz
 from .file_security import ensure_private_dir, write_private_atomic
-from .renewal import LOGIN_FAILURE_STATUSES, RenewalStatus
+from .renewal import LOGIN_FAILURE_STATUSES, RenewalStatus, pid_alive, terminate_worker
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -22,10 +23,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 class AllianzRenewalManager:
     """Orquestra a renovação assistida da sessão da Allianz."""
 
+    WORKER_MARKERS = ("auto_login_allianz.py", "renew_allianz.py")
+
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.result_path = settings.allianz_state_path.parent / "allianz-renewal.json"
         self._process: subprocess.Popen | None = None
+        self._started_at: datetime | None = None
         self._lock = threading.Lock()
 
     def _write(
@@ -77,6 +81,43 @@ class AllianzRenewalManager:
         except (OSError, ValueError):
             return RenewalStatus("error", "resultado da renovação inválido")
 
+    def _max_runtime_s(self) -> float:
+        return (
+            max(
+                self.settings.session_renewal_timeout_s,
+                self.settings.allianz_auto_login_timeout_s,
+            )
+            + self.settings.allianz_auto_login_manual_fallback_s
+            + 60
+        )
+
+    def _is_expired(self, started_at: datetime | None) -> bool:
+        if started_at is None:
+            return False
+        age = datetime.now(UTC) - started_at
+        return age.total_seconds() > self._max_runtime_s()
+
+    def _terminate_active(self, pid: int | None = None, *, trusted: bool = False) -> bool:
+        if pid is None:
+            if self._process is not None and self._process.poll() is None:
+                pid = self._process.pid
+                trusted = True
+            else:
+                result = self._read()
+                if result is not None and result.status == "running" and result.pid is not None:
+                    pid = result.pid
+        if pid is None:
+            return False
+        matched = self._process if self._process is not None and self._process.pid == pid else None
+        terminated = terminate_worker(pid, markers=self.WORKER_MARKERS, trusted=trusted)
+        if matched is not None:
+            wait = getattr(matched, "wait", None)
+            if callable(wait):
+                with suppress(Exception):
+                    wait(timeout=3)
+            self._process = None
+        return terminated
+
     def status(self) -> RenewalStatus:
         if not self.settings.session_renewal_enabled:
             return RenewalStatus(
@@ -95,46 +136,64 @@ class AllianzRenewalManager:
         }:
             return result
 
+        active_pid: int | None = None
+        trusted = False
+        message = "navegador aberto; faça o login manual no portal"
         if self._process is not None:
             if self._process.poll() is None:
-                message = (
-                    result.message
-                    if result is not None and result.status == "running"
-                    else "navegador aberto; faça o login manual no portal"
-                )
-                return RenewalStatus(
-                    "running",
-                    message,
-                    pid=self._process.pid,
-                )
-            if result is None:
+                active_pid = self._process.pid
+                trusted = True
+                if result is not None and result.status == "running" and result.message:
+                    message = result.message
+            elif result is None:
                 return RenewalStatus("error", "o processo de renovação encerrou sem resultado")
 
-        if result is not None:
-            if result.status == "running":
-                if result.pid is not None:
-                    if self._pid_alive(result.pid):
-                        return result
+        if active_pid is None and result is not None and result.status == "running":
+            if result.pid is not None:
+                if pid_alive(result.pid):
+                    active_pid = result.pid
+                    message = result.message or message
+                else:
                     return RenewalStatus(
                         "error",
                         "o processo de renovação não está mais em execução; tente novamente",
                     )
+            else:
                 age = (
                     datetime.now(UTC) - result.started_at if result.started_at is not None else None
                 )
                 if age is not None and age.total_seconds() > 60:
                     return RenewalStatus("error", "renovação anterior expirou; tente novamente")
+                return result
+
+        if active_pid is not None:
+            started_at = (
+                result.started_at
+                if result is not None and result.status == "running"
+                else self._started_at
+            )
+            if self._is_expired(started_at):
+                self._terminate_active(active_pid, trusted=trusted)
+                return self._write(
+                    "error",
+                    "renovação anterior expirou; tente novamente",
+                    started_at=started_at,
+                )
+            return RenewalStatus(
+                "running",
+                message,
+                started_at=started_at,
+                pid=active_pid,
+            )
+
+        if result is not None:
             return result
 
         return RenewalStatus("idle", "pronto para abrir o navegador")
 
     @staticmethod
     def _pid_alive(pid: int) -> bool:
-        try:
-            os.kill(pid, 0)
-            return True
-        except OSError:
-            return False
+        return pid_alive(pid)
 
     def recent_failure(self) -> RenewalStatus | None:
         result = self._read()
@@ -155,11 +214,36 @@ class AllianzRenewalManager:
         )
 
     def force_expire(self) -> bool:
-        existed = self.settings.allianz_state_path.exists()
-        self.settings.allianz_state_path.unlink(missing_ok=True)
-        self.result_path.unlink(missing_ok=True)
-        self.result_path.with_suffix(".png").unlink(missing_ok=True)
-        return existed
+        with self._lock:
+            self._terminate_active()
+            existed = self.settings.allianz_state_path.exists()
+            self.settings.allianz_state_path.unlink(missing_ok=True)
+            self.result_path.unlink(missing_ok=True)
+            self.result_path.with_suffix(".png").unlink(missing_ok=True)
+            self._process = None
+            self._started_at = None
+            return existed
+
+    def stop(self, message: str = "renovação interrompida") -> RenewalStatus:
+        with self._lock:
+            result = self._read()
+            had_process = self._process is not None and self._process.poll() is None
+            was_running = result is not None and result.status == "running"
+            if had_process:
+                self._terminate_active(self._process.pid, trusted=True)
+            elif was_running and result is not None and result.pid is not None:
+                self._terminate_active(result.pid)
+            if had_process or was_running:
+                started = result.started_at if result is not None else self._started_at
+                self._process = None
+                self._started_at = None
+                return self._write("error", message, started_at=started)
+            if result is not None:
+                return result
+            return RenewalStatus("idle", "pronto para abrir o navegador")
+
+    def recover(self) -> RenewalStatus:
+        return self.status()
 
     def wait(self, timeout: float | None = None) -> RenewalStatus:
         deadline = time.monotonic() + (
@@ -174,7 +258,7 @@ class AllianzRenewalManager:
             if status.status != "running":
                 return status
             time.sleep(1)
-        return RenewalStatus("error", "tempo esgotado aguardando a renovação automática")
+        return self.stop("tempo esgotado aguardando a renovação automática")
 
     def auto_renew(self) -> RenewalStatus:
         status = self.start(auto=True, respect_cooldown=True)
@@ -227,6 +311,7 @@ class AllianzRenewalManager:
             self.result_path.unlink(missing_ok=True)
             self.result_path.with_suffix(".png").unlink(missing_ok=True)
             started_at = datetime.now(UTC)
+            self._started_at = started_at
             self._write("running", message, started_at=started_at)
 
             command = [
@@ -252,8 +337,10 @@ class AllianzRenewalManager:
                     env=os.environ.copy(),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    start_new_session=True,
                 )
             except OSError as exc:
+                self._process = None
                 return self._write(
                     "error",
                     f"não foi possível abrir o navegador ({exc.__class__.__name__})",

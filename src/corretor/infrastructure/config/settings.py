@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     seed_demo: bool = False
     plugin_paths: str = ""
     background_collection_enabled: bool = True
+    collection_timeout_s: int = Field(default=900, ge=1)
 
     bradesco_state_path: Path = BASE_DIR / "data" / "sessions" / "bradesco.json"
     bradesco_login_url: str = (

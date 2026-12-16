@@ -45,6 +45,7 @@ def _plugins_context(
         "bradesco_state_path": container.settings.bradesco_state_path,
         "job": job,
         "collection_mode": "plugins",
+        "auto_collection": container.auto_collection_status(),
     }
 
 

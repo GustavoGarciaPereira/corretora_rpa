@@ -162,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             id="daily_collection",
             max_instances=1,
             coalesce=True,
+            misfire_grace_time=3600,
         )
         print(
             f"scheduler ativo: {settings.scheduler_hour:02d}:"

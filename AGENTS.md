@@ -503,7 +503,18 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   filtros ativos nas respostas e no link de exportação.
 - Polling de `/collection/status/{job_id}` para job inexistente (ex.: restart)
   devolve partial terminal 200 sem `hx-get`/`hx-trigger` para encerrar o loop;
-  o runner mantém no máximo 50 jobs em memória.
+  o runner mantém no máximo 50 jobs em memória. Pedidos de coleta concorrentes
+  de escopos diferentes entram em **fila** (não são descartados); pedidos
+  idênticos reaproveitam o job ativo. Cada coleta tem watchdog
+  (`COLLECTION_TIMEOUT_S`, padrão 900s): ao expirar, a execução vira falha,
+  a run em `RUNNING` daquela seguradora é encerrada e o worker de renovação
+  ligado à coleta é terminado. O job diário passa pelo mesmo runner.
+- O painel mostra, no topo do conteúdo, um aviso quando há pendências
+  `VENCIDA` fora da fila padrão de abertas (“N pendências vencidas precisam de
+  ação”, com link para `?status=ACAO`) e quando a coleta automática está
+  inativa (scheduler desligado ou nenhum plugin `ready`). `/plugins` tem uma
+  seção **“Coleta automática”** com estado do scheduler, próxima execução e
+  plugins prontos/em homologação.
 - `/runs` ignora status/período inválidos e faz fallback de `page` não inteiro
   para 1; `/plugins` calcula órfãos usando todos os manifests (demo oculto em
   produção não vira falso aviso “sem integração”).
@@ -536,8 +547,16 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   cards de resumo em 2×2, alvos de toque ≥44px e tabela da Planilha mantém
   rolagem horizontal com barra visível e aviso.
 - `GET /health` e `GET /healthz` expõem o mesmo status JSON (banco,
-  seguradoras desatualizadas/falhas e erros de plugin); `503` quando o banco
-  está indisponível. `/health` existe para sondas de infraestrutura.
+  seguradoras desatualizadas/falhas e erros de plugin), além de `warnings`,
+  `scheduler` (habilitado/executando/próxima execução/agenda), `collection`
+  (job em andamento, idade, fila, timeout), `renewals_running` e `plugins`
+  (prontos/em homologação/desativados). `503` quando o banco está
+  indisponível. `/health` existe para sondas de infraestrutura.
+- Renovações rodam workers em grupo de processos próprio (Chrome/Xvfb morrem
+  junto com o worker); timeout, expiração por idade máxima, `force_expire`,
+  shutdown do painel e recuperação no startup encerram o grupo (`killpg`).
+  Para PIDs lidos de arquivo após restart, só mata se o cmdline corresponder
+  ao script de renovação, evitando matar processo que herdou o PID.
 - Página `/sessions` lista o status da sessão por portal e permite renovar:
   o botão abre o navegador, espera o login manual, salva o `state.json`
   automaticamente e faz polling do resultado. Também permite **forçar a
@@ -581,12 +600,17 @@ uv run python -m corretor.cli collect all   # coleta manual
 uv run python -m corretor.cli collect bradesco  # exige sessão salva
 uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
 uv run python -m corretor.cli plugins       # lista plugins e erros
-uv run uvicorn corretor.main:app --reload
+uv run uvicorn corretor.main:app --reload   # apenas desenvolvimento
 
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
 ```
+
+Em produção/operação contínua, **não use `--reload`** nem terminal aberto:
+instale o unit de usuário em `deploy/corretor-panel.service` (ver
+`docs/DEPLOY.md`). Processo iniciado no terminal morre ao fechar o terminal e o
+reload derruba jobs/renovações em memória.
 
 Bradesco: a fonte principal é a **Consulta Expressa → Prestações Pendentes**
 (consolidada, janela de 90 dias). Gere a sessão com login manual (nunca salve a
@@ -607,7 +631,8 @@ Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `EVIDENCE_DIR`, `DISCOVERY_DIR`, `EVIDENCE_RETENTION_DAYS`,
 `SCREENSHOT_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
-`PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
+`PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`,
+`COLLECTION_TIMEOUT_S`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,

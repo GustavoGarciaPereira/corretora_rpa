@@ -1,0 +1,19 @@
+[Unit]
+Description=Corretor RPA - painel e agendador
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/rpas/corretor
+EnvironmentFile=%h/rpas/corretor/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/rpas/corretor/.venv/bin/uvicorn corretor.main:app --host 127.0.0.1 --port 8000
+# Sem --reload: recarregar o código em produção derruba jobs/renovações em memória.
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=default.target
