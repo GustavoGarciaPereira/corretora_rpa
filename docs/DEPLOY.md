@@ -169,9 +169,12 @@ journalctl --user -u corretor-panel -f
 
 O unit usa `WorkingDirectory=%h/rpas/corretor`, lê `%h/rpas/corretor/.env`
 (mantenha `chmod 600`) e inicia `uvicorn corretor.main:app --host 127.0.0.1
---port 8000` com `Restart=always`. Se o portal exigir navegador visível
-(`BRADESCO_HEADLESS=false`), rode o serviço dentro de Xvfb/noVNC ou ajuste o
-unit conforme a máquina; `BRADESCO_AUTO_LOGIN_HEADLESS=true` e
+--port 8000` com `Restart=always`. O `ExecStart` roda sob `xvfb-run`
+(`-screen 0 1440x900x24`) para que os adapters que usam Chrome em modo
+visível (`BRADESCO_HEADLESS=false`, `ALLIANZ_HEADLESS=false`) funcionem sem
+janela no desktop. Para renovação manual interativa, use o navegador no
+display real do operador (`DISPLAY=:0 uv run python tools/renew_*.py ...`) ou
+exponha o Xvfb via noVNC; `BRADESCO_AUTO_LOGIN_HEADLESS=true` e
 `ALLIANZ_AUTO_LOGIN_HEADLESS=true` são os padrões para servidor.
 
 O scheduler embutido só roda com `ENABLE_SCHEDULER=true` **e** com pelo menos

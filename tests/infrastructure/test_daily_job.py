@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 
 from corretor.application.dto import CollectionJob, CollectionOutcome
 from corretor.domain.enums import CollectionJobStatus, RunStatus
@@ -90,10 +91,14 @@ def test_scheduler_status_mostra_execucao_quando_habilitado(settings) -> None:
         instance.shutdown()
 
 
-def test_auto_collection_avisa_sem_plugin_pronto_no_ambiente_real(settings) -> None:
+def test_auto_collection_avisa_sem_plugin_pronto_no_ambiente_real(settings, monkeypatch) -> None:
     prod_settings: Settings = settings.model_copy(update={"environment": "production"})
     instance = Container(prod_settings)
     try:
+        manifests = [
+            replace(manifest, status="discovery") for manifest in instance.plugins.manifests()
+        ]
+        monkeypatch.setattr(instance.plugins, "manifests", lambda: manifests)
         status = instance.auto_collection_status()
         assert status["ready"] == []
         assert "homologação" in status["warning"]

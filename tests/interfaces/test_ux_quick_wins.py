@@ -275,10 +275,10 @@ def test_seguradoras_usa_linguagem_operacional_e_esconde_detalhes_tecnicos(setti
         dev = client.get("/plugins")
         assert dev.status_code == 200
         soup = BeautifulSoup(dev.text, "html.parser")
-        assert "Em homologação" in dev.text
+        assert "Disponível" in dev.text
         assert "Demonstração" in dev.text
         assert "read_only" not in dev.text
-        assert "Em homologação: coleta manual disponível." in dev.text
+        assert "coleta manual disponível" not in dev.text
         technical = soup.select_one("details.advanced")
         assert technical is not None
         assert "Identificador" in technical.get_text()

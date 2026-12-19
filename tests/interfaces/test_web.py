@@ -298,7 +298,7 @@ def test_pagina_seguradoras_permite_coleta_manual(settings) -> None:
         assert 'action="/plugins/bradesco/collect"' in page.text
         assert 'action="/plugins/demo/collect"' in page.text
         assert "Coletar agora" in page.text
-        assert "Em homologação" in page.text
+        assert "Disponível" in page.text
 
 
 def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
@@ -714,4 +714,7 @@ def test_plugins_mostra_estado_da_coleta_automatica(settings) -> None:
         assert "Coleta automática" in response.text
         assert "Desligada" in response.text
         assert "Agenda configurada" in response.text
-        assert "Prontas para coleta automática: Seguradora Demo" in response.text
+        assert (
+            "Prontas para coleta automática: Allianz Seguros, Bradesco Seguros, Seguradora Demo"
+            in response.text
+        )

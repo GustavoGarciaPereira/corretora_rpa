@@ -135,7 +135,8 @@ class Settings(BaseSettings):
     @property
     def backup_directory(self) -> Path:
         if self.backup_dir is not None:
-            return Path(self.backup_dir).expanduser()
+            configured = Path(self.backup_dir).expanduser()
+            return configured if configured.is_absolute() else BASE_DIR / configured
         prefix = "sqlite:///"
         if self.database_url.startswith(prefix):
             raw = self.database_url.removeprefix(prefix)

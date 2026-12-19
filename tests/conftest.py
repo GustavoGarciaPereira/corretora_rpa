@@ -15,6 +15,7 @@ def settings(tmp_path) -> Settings:
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         evidence_dir=tmp_path / "evidence",
         discovery_dir=tmp_path / "discovery",
+        backup_dir=tmp_path / "backups",
         panel_allowed_hosts="localhost,127.0.0.1,[::1],testserver,testclient",
         enable_scheduler=False,
         seed_demo=False,

@@ -55,9 +55,11 @@ manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
 manifest, roda em dias úteis, distingue `PARTIAL` por fonte, expira evidências
 após `EVIDENCE_RETENTION_DAYS` (padrão 90 dias) e restringe `/sessions` ao
-loopback. **Próximo marco:** concluir a sombra de 3 dias úteis da Allianz e
-os dias úteis restantes da sombra do Bradesco; depois promover os manifests
-para `ready` (Etapas 1 e 3 do `docs/PLANO.md`).
+loopback. Em 2026-12-19 os dois plugins foram promovidos para `ready` após
+coletas reais `SUCCESS` (Bradesco: 6 itens/1 novo; Allianz: 5 itens/4 novos);
+a operação deve rodar com `ENABLE_SCHEDULER=true` e o unit systemd em Xvfb.
+**Próximo marco:** completar os 5 dias úteis de sombra monitorada com o
+agendador ativo e validar os termos de uso (Etapas 1 e 3 do `docs/PLANO.md`).
 
 **Fora de escopo (não implementar sem pedido explícito):**
 
@@ -638,12 +640,10 @@ senha), copie o `state.json` para `data/sessions/bradesco.json` e rode
 use `BRADESCO_MODE=html`; o modo `auto` pode escolher a API oficial se as
 credenciais estiverem preenchidas. A Consulta Expressa legada exige navegador
 **visível** (`BRADESCO_HEADLESS=false`); em servidor, usar Xvfb/noVNC. O plugin
-está com `status: discovery`; a
-coleta manual funciona, mas ele não entra no seed nem no agendador até ser
-promovido a `ready`. A coleta automática considera apenas plugins `ready`;
-`discovery` e `disabled` ficam fora. Com Parcelas e Propostas habilitadas, uma
-falha em uma fonte gera `PARTIAL` e não regulariza o tipo que não foi
-verificado; a ausência só regulariza dentro da janela de 90 dias.
+está com `status: ready` desde 2026-12-19. A coleta automática considera apenas
+plugins `ready`; `discovery` e `disabled` ficam fora. Com Parcelas e Propostas
+habilitadas, uma falha em uma fonte gera `PARTIAL` e não regulariza o tipo que
+não foi verificado; a ausência só regulariza dentro da janela de 90 dias.
 
 Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `PANEL_LOCAL_ONLY`, `PANEL_ALLOWED_HOSTS`, `DATABASE_URL`,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -160,19 +161,38 @@ def test_collect_all_coleta_somente_plugins_ready(container, store) -> None:
 
 
 def test_collect_all_ignora_plugin_discovery(container, store) -> None:
+    ready = StaticAdapter([])
+    discovery = StaticAdapter([])
+    discovery.manifest = AdapterManifest(
+        slug="bradesco",
+        name="Bradesco Seguros",
+        version="0.1.0",
+        status="discovery",
+    )
     store.create_insurer("demo", "Seguradora Demo", "demo")
     store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+    service = CollectionService(
+        store=store,
+        provider=MultiProvider([ready, discovery]),
+        evidence=container.evidence,
+        clock=container.clock,
+    )
 
-    outcomes = container.collection_service(store).collect_all()
+    outcomes = service.collect_all()
 
     assert [outcome.insurer_slug for outcome in outcomes] == ["demo"]
 
 
-def test_coleta_manual_de_discovery_e_permitida_com_aviso(container, caplog) -> None:
+def test_coleta_manual_de_discovery_e_permitida_com_aviso(container, caplog, monkeypatch) -> None:
     caplog.set_level(
         "WARNING",
         logger="corretor.application.services.collection_service",
     )
+    manifests = [
+        replace(manifest, status="discovery") if manifest.slug == "bradesco" else manifest
+        for manifest in container.plugins.manifests()
+    ]
+    monkeypatch.setattr(container.plugins, "manifests", lambda: manifests)
 
     outcome = container.collect("bradesco", auto_renew=False)
 

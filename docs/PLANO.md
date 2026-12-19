@@ -1,28 +1,15 @@
 # Plano de Execução — Corretor RPA
 
-> **Status em 2026-12-06:** etapa 0 concluída; etapa 1 em andamento. O Bradesco
-> já tem adapter da **API oficial** de Propostas Pendentes (OAuth2/JWT), fallback
-> HTML com sessão assistida e renovação/login automático. A fonte principal de
-> **Parcelas em Atraso** passou a ser a **Consulta Expressa → Prestações
-> Pendentes**, consolidada e com janela de 90 dias; as Propostas ficam
-> desativadas por padrão. O adapter consolidado está implementado e coberto por
-> testes, mas a validação real ainda depende de uma sessão nova. O manifest
-> segue `discovery` e o onboarding comercial da API está em **standby**. O
-> painel cobre workflow, planilha/CSV, scheduler e `/health`. A Etapa 1 já
-> implementou coleta automática filtrada por manifest, dias úteis, `PARTIAL`
-> por fonte, retenção de evidências e proteção do `/sessions`; falta o modo
-> sombra e a promoção do plugin.
+> **Status em 2026-12-19:** etapa 0 concluída; operação assistida em andamento.
+> O painel cobre workflow, planilha/CSV, scheduler, health e backup. Bradesco e
+> Allianz foram validados em coletas reais e **promovidos a `ready`** em
+> 2026-12-19 (Bradesco: `SUCCESS`, 6 itens, 1 novo; Allianz: `SUCCESS`, 5 itens,
+> 4 novos). O scheduler está preparado para dias úteis (`ENABLE_SCHEDULER=true`)
+> e o unit systemd roda em Xvfb.
 >
-> **Próximo marco:** concluir o **Bradesco em produção assistida** (3 dias úteis
-> de sombra) e promover o manifest para `ready` antes de ampliar a cobertura.
-> Adicionar a Allianz agora aumentaria a superfície de falha sem antes provar a
-> operação diária do único portal real.
->
-> **Decisão de 2026-12-10:** a **descoberta somente leitura** da Allianz foi
-> antecipada a pedido do contratante para reduzir o risco de acesso e mapear a
-> fonte. O plugin foi implementado e validado tecnicamente no mesmo dia; ele
-> não entra em produção antes de a sombra da Allianz e a do Bradesco fecharem.
-> O Bradesco continua em `discovery` e a sombra será retomada.
+> **Próximo marco:** completar os 5 dias úteis de sombra monitorada com o
+> agendador ativo, confirmar login/renovação e termos de uso, e só então
+> ampliar cobertura (Porto/receita declarativa).
 
 ## Princípios
 
@@ -42,7 +29,7 @@
 | Etapa | Entrega | Estimativa | Estado |
 |---|---|---|---|
 | 0 | Fundação: Clean Architecture + plugins + adapter demo + painel + testes | 1–2 dias | **Concluída** |
-| 1 | Bradesco em produção assistida: sombra, promoção, dias úteis, `PARTIAL`, retenção e proteção do `/sessions` | 3–5 dias | **Em andamento** |
+| 1 | Bradesco em produção assistida: sombra, promoção, dias úteis, `PARTIAL`, retenção e proteção do `/sessions` | 3–5 dias | **Em operação assistida** |
 | 2 | Operação diária e segurança: autenticação/papéis, watchdog com alerta, digest e workflow auditável | 1–1,5 semana | Pendente |
 | 3 | Cobertura e resiliência: Allianz, receita declarativa, testes de mutação e Porto | 2–3 semanas | **Em andamento (Allianz validada; sombra pendente)** |
 | 4 | Infraestrutura e deploy: Alembic/Postgres/Docker, backup, métricas e runbook | 1 semana | Pendente |
@@ -133,14 +120,16 @@ e promover o plugin com segurança, sem ampliar a cobertura.
 
 ### 1.2 Promoção controlada do plugin
 
-- Promover o manifest de `discovery` para `ready` após o modo sombra.
-  **Pendente (sombra 1/3 em 07/12).**
+- Manifest promovido para `ready` em 2026-12-19 para habilitar o agendador;
+  sombra monitorada em andamento (2 coletas reais `SUCCESS` em 15 e 19/12).
+  **Feito; sombra em andamento.**
 - A coleta (scheduler, CLI e web) respeita o status do manifest: a rotina
   automática considera apenas `ready`; a coleta manual de `discovery` é
   permitida com aviso; `disabled` é bloqueado. **Implementado.**
 - Comportamento de `seed` e do scheduler para plugins `discovery`/`disabled`
   explícito e testado. **Implementado.**
-- Documentar a decisão no guia do adapter. **Pendente após a sombra.**
+- Documentar a decisão no guia do adapter. **Feito (nota de promoção em
+  `docs/adapters/bradesco.md`).**
 
 ### 1.3 Confiabilidade da coleta
 
@@ -223,11 +212,10 @@ de layout sem aumentar o risco operacional.
 ### Passos
 
 - **Allianz** (primeira da etapa): descoberta documentada em
-  `docs/adapters/allianz.md` em 2026-12-10 (login manual, Network/DevTools,
-  tela de Parcelas Inadimplentes e CSV do `GerarArquivoServlet`). Plugin
-  implementado como `discovery`, com parser CSV, iteração por `Ramo/Ramo BR` e
-  testes; validação real em 2026-12-10 deu `SUCCESS` com 3 itens e idempotência.
-  Falta a sombra de 3 dias úteis; MFA/captcha e termos de uso ainda a validar.
+  `docs/adapters/allianz.md` em 2026-12-10. Plugin implementado com parser CSV,
+  iteração por `Ramo/Ramo BR` e testes; promoção para `ready` em 2026-12-19
+  após coleta real `SUCCESS` (5 itens, 4 novos). Sombra monitorada em
+  andamento; MFA/captcha e termos de uso ainda a validar.
 - Estratégia de coleta, nesta ordem: **API oficial > endpoint interno (XHR/JSON)
   > DOM com Playwright**.
 - **Receita declarativa** (`mode: recipe`): loader, `recipe.yaml` versionado por
@@ -334,13 +322,16 @@ duplicidade.
 
 ## Próximo passo
 
-O código principal da **Etapa 1** está fechado. Falta a validação operacional:
+O código principal está fechado e os dois plugins estão `ready`. Falta validar
+a operação contínua:
 
-1. Iniciar o modo sombra do Bradesco e registrar divergências por 3 dias úteis.
-2. Comparar 100% das pendências manuais com o painel antes de promover.
-3. Promover o manifest de `discovery` para `ready`.
+1. Manter `ENABLE_SCHEDULER=true` com o serviço systemd ativo e acompanhar os
+   5 dias úteis de sombra monitorada de Bradesco e Allianz.
+2. Comparar 100% das pendências manuais com o painel e registrar divergências.
+3. Validar login/renovação de sessão e termos de uso dos portais.
 4. Avaliar screenshot/trace de falha no fallback HTML e a revisão formal de LGPD.
-5. Só então iniciar a Allianz, conforme `docs/BACKLOG-INTEGRACOES.md`.
+5. Só então ampliar cobertura (Porto/receita declarativa), conforme
+   `docs/BACKLOG-INTEGRACOES.md`.
 
 Nenhuma credencial real é necessária para desenvolver ou testar o código desta
 etapa.

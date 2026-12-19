@@ -3,7 +3,7 @@ name: Bradesco Seguros
 version: 0.2.0
 description: Parcelas em atraso consolidadas via Consulta Expressa (janela de 90 dias)
 mode: python
-status: discovery
+status: ready
 capabilities:
   - read_only
 requires_session: true

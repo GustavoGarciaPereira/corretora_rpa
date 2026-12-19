@@ -1,8 +1,9 @@
 # Allianz — descoberta do portal
 
 > **Status:** descoberta de **Parcelas Inadimplentes** concluída, plugin
-> implementado e **validado tecnicamente** em 2026-12-10 (status `discovery`).
-> Falta a sombra de 3 dias úteis e a promoção para `ready`.
+> implementado e **validado tecnicamente** em 2026-12-10. Promovido para
+> `status: ready` em 2026-12-19 após coleta real `SUCCESS` (5 itens, 4 novos,
+> janela com 2 ramos); sombra monitorada em andamento.
 >
 > **Escopo:** parcelas em atraso (`PARCELA`), somente leitura. Propostas
 > pendentes ficam fora desta etapa.
@@ -285,8 +286,8 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
 
 ## Implementação (2026-12-10)
 
-- `src/corretor/plugins/allianz/manifest.yaml`: `status: discovery`,
-  `requires_session: true`.
+- `src/corretor/plugins/allianz/manifest.yaml`: `status: ready` (promovido em
+  2026-12-19), `requires_session: true`.
 - `plugin.py`: `create_adapter()` devolve o `AllianzAdapter`.
 - `adapter.py`: abre a tela legada com o `state.json`, lê a visão de totais,
   busca o CSV de cada par `Ramo`/`Ramo BR` e valida quantidade e soma contra
@@ -332,7 +333,7 @@ cp data/discovery/allianz/<timestamp>/state.json data/sessions/allianz.json
    Concluído em 2026-12-10.
 5. Pendente: validar o auto-login real com `ALLIANZ_LOGIN`/
    `ALLIANZ_LOGIN_PASSWORD` e confirmar que o `state.json` salvo coleta.
-6. Pendente: sombra de 3 dias úteis, comparando com os totais da tela, antes
-   de promover o manifest para `ready`.
+6. Em andamento: sombra de 3 dias úteis, comparando com os totais da tela;
+   manifest promovido para `ready` em 2026-12-19 para habilitar o agendador.
 7. Pendente: expurgar a captura `data/discovery/allianz/20261210T123300Z/`
    após a sombra/promoção (contém PII/sessão).

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 
 from fastapi.testclient import TestClient
 
@@ -165,10 +166,15 @@ def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
         assert status.headers["HX-Refresh"] == "true"
 
 
-def test_collectable_insurers_inclui_discovery_apenas_no_manual(container) -> None:
+def test_collectable_insurers_inclui_discovery_apenas_no_manual(container, monkeypatch) -> None:
     with container.session() as store:
         store.create_insurer("demo", "Seguradora Demo", "demo")
         store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
+    manifests = [
+        replace(manifest, status="discovery") if manifest.slug == "bradesco" else manifest
+        for manifest in container.plugins.manifests()
+    ]
+    monkeypatch.setattr(container.plugins, "manifests", lambda: manifests)
 
     automatic = [slug for slug, _ in container.collectable_insurers()]
     manual = {slug for slug, _ in container.collectable_insurers(include_discovery=True)}

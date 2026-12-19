@@ -4,17 +4,18 @@ Monitoramento diário de **parcelas pendentes** nas seguradoras, com painel
 consolidado, workflow de tratamento e arquitetura plug-and-play para novos
 portais.
 
-> **Status:** Etapa 0 concluída; Etapa 1 em andamento. Painel FastAPI +
-> Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. O plugin
-> **Bradesco** coleta **Propostas Pendentes**. A **API oficial** (OAuth2/JWT)
-> está implementada, mas o onboarding comercial está em **standby**; a operação
-> atual usa o fallback HTML com sessão assistida. A página `/sessions` mostra o
-> status e permite **renovar a sessão pelo navegador**, salvando o `state.json`
-> automaticamente. **Parcelas em Atraso** está implementado, mas desativado por
-> flag. A coleta automática já respeita o status do manifest, roda em dias úteis,
-> distingue `PARTIAL` por fonte, expurga evidências após 90 dias e restringe
-> `/sessions` ao loopback. **Próximo marco:** concluir o modo sombra de 3 dias
-> úteis, promover o Bradesco para `ready` e só então iniciar a Allianz.
+> **Status:** Etapa 0 concluída; operação real em andamento. Painel FastAPI +
+> Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. **Bradesco**
+> e **Allianz** foram promovidos para `ready` em 2026-12-19 após coletas reais
+> `SUCCESS` (Bradesco: 6 itens/1 novo; Allianz: 5 itens/4 novos); os próximos
+> dias úteis ficam em sombra monitorada. A página `/sessions` mostra o status e
+> permite **renovar a sessão pelo navegador**, salvando o `state.json`
+> automaticamente. A coleta automática roda em dias úteis (com
+> `ENABLE_SCHEDULER=true`), distingue `PARTIAL` por fonte, bloqueia regularização
+> em massa por anomalia de snapshot, expurga evidências após 90 dias, gera
+> backup diário do SQLite e restringe `/sessions` ao loopback. **Próximo marco:**
+> completar a sombra monitorada e validar os termos de uso antes de ampliar
+> cobertura.
 
 ## Documentos
 
@@ -178,9 +179,9 @@ O modo é escolhido por `BRADESCO_MODE=auto|api|html`. Em `auto`, usa a API
 quando as credenciais estão configuradas; caso contrário, usa o HTML. Nenhuma
 senha do portal fica no projeto; o segredo da API deve vir do cofre/keyring.
 
-A coleta automática do scheduler considera apenas plugins `ready`; enquanto o
-Bradesco ou a Allianz forem `discovery`, eles ficam fora da rotina diária. O
-botão global **Atualizar dados** inclui os plugins em `discovery` na coleta
+A coleta automática do scheduler considera apenas plugins `ready`; Bradesco e
+Allianz estão `ready` desde 2026-12-19. Plugins em `discovery` ficam fora da
+rotina diária, mas o botão global **Atualizar dados** os inclui na coleta
 manual. A coleta manual por slug continua permitida para homologação. Com
 Propostas e Parcelas habilitadas, uma falha em uma fonte gera `PARTIAL` e não
 regulariza pendências do tipo que não foi verificado.
@@ -257,10 +258,11 @@ cp data/discovery/bradesco/<timestamp>/state.json data/sessions/bradesco.json
 uv run python -m corretor.cli collect bradesco
 ```
 
-O manifest está com `status: discovery`; a coleta manual funciona, mas o plugin
-não entra no seed nem no agendador até ser promovido a `ready`. Se a sessão
-expirar, a execução fica `AGUARDANDO_INTERVENCAO` e é preciso refazer o login
-manual. Detalhes em [`docs/adapters/bradesco.md`](docs/adapters/bradesco.md).
+O manifest está com `status: ready` desde 2026-12-19; o plugin entra na rotina
+automática quando `ENABLE_SCHEDULER=true`. Se a sessão expirar, a execução fica
+`AGUARDANDO_INTERVENCAO` e é preciso refazer o login (ou usar o login
+automático configurado). Detalhes em
+[`docs/adapters/bradesco.md`](docs/adapters/bradesco.md).
 
 ## Stack
 

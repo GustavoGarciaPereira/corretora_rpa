@@ -9,9 +9,11 @@
 > Prestações Pendentes**, que traz as parcelas em atraso de forma consolidada.
 > A fonte foi validada tecnicamente com sessão nova (`SUCCESS`, 4 itens,
 > idempotente). O detalhe está em
-> [`bradesco-consulta-expressa.md`](bradesco-consulta-expressa.md). A coleta
-> ramo a ramo e as Propostas Pendentes ficam em avaliação até a confirmação do
-> contratante.
+> [`bradesco-consulta-expressa.md`](bradesco-consulta-expressa.md).
+>
+> **Promoção (2026-12-19):** manifest promovido para `status: ready` após
+> login automático e coleta real `SUCCESS` (6 itens, 1 novo, 0 resolvidos);
+> sombra monitorada em andamento.
 
 ## Portal
 

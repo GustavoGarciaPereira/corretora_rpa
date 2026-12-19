@@ -8,7 +8,7 @@ Type=simple
 WorkingDirectory=%h/rpas/corretor
 EnvironmentFile=%h/rpas/corretor/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=%h/rpas/corretor/.venv/bin/uvicorn corretor.main:app --host 127.0.0.1 --port 8000
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1440x900x24" %h/rpas/corretor/.venv/bin/uvicorn corretor.main:app --host 127.0.0.1 --port 8000
 # Sem --reload: recarregar o código em produção derruba jobs/renovações em memória.
 Restart=always
 RestartSec=5
