@@ -46,7 +46,7 @@
     <select id="status" name="status">
       <option value="" {% if not filters.status %}selected{% endif %}>Todas (inclui fechadas)</option>
       <option value="ABERTAS" {% if filters.status == 'ABERTAS' %}selected{% endif %}>Abertas</option>
-      <option value="VENCIDAS" {% if filters.status == 'VENCIDAS' %}selected{% endif %}>Atrasadas (abertas)</option>
+      <option value="VENCIDAS" {% if filters.status == 'VENCIDAS' %}selected{% endif %}>Vencidas e atrasadas</option>
       <option value="ACAO" {% if filters.status == 'ACAO' %}selected{% endif %}>Precisa de ação</option>
       {% for status in statuses %}
       <option value="{{ status.value }}" {% if filters.status == status.value %}selected{% endif %}>{{ status.label }}</option>

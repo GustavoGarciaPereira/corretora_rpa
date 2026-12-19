@@ -257,7 +257,10 @@ def test_detalhe_sensivel_da_api_fica_apenas_na_evidencia(container, store) -> N
     run = store.list_runs(1)[0]
     assert run.error == "API respondeu HTTP 500"
     assert "12345678901" not in (run.error or "")
+    assert run.evidence_path.endswith(f"{run.id:06d}-demo-error.json")
     document = json.loads(
-        container.evidence.base_dir.joinpath(f"{run.id:06d}-demo.json").read_text(encoding="utf-8")
+        container.evidence.base_dir.joinpath(f"{run.id:06d}-demo-error.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert document["payload"]["details"]["response_body"].startswith("CPF 12345678901")

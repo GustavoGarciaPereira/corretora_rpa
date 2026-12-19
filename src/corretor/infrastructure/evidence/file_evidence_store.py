@@ -21,7 +21,8 @@ class FileEvidenceStore:
         error: str | None = None,
     ) -> str:
         ensure_private_dir(self.base_dir)
-        path = self.base_dir / f"{run_id:06d}-{insurer_slug}.json"
+        suffix = "-error" if error is not None else ""
+        path = self.base_dir / f"{run_id:06d}-{insurer_slug}{suffix}.json"
         document = {
             "run_id": run_id,
             "insurer_slug": insurer_slug,

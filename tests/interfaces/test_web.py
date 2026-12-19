@@ -657,7 +657,10 @@ def test_filtro_precisa_de_acao_inclui_abertas_e_vencidas(settings) -> None:
         assert f'id="pendency-{target.id}"' not in abertas.text
 
         vencidas = client.get("/?status=VENCIDAS")
-        assert f'id="pendency-{target.id}"' not in vencidas.text
+        assert f'id="pendency-{target.id}"' in vencidas.text
+
+        summary = client.get("/").text
+        assert "Vencidas e atrasadas" in summary
 
 
 def test_health_expoe_scheduler_fila_e_plugins(settings) -> None:

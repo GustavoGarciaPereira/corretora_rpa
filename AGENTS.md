@@ -42,7 +42,14 @@ de **Parcelas Inadimplentes** (`GerarArquivoServlet`), com iteração por
 `Ramo`/`Ramo BR`; a validação real deu `SUCCESS` com 3 itens e a repetição foi
 idempotente (0 novas/0 resolvidas). O alvo HTMX `#dashboard-content` foi
 corrigido para `innerHTML` e o fluxo E2E (filtros, detalhe, status, exportação,
-plugins e health) foi validado em banco temporário. A página
+plugins e health) foi validado em banco temporário. O Bloco 1 de confiabilidade
+foi entregue: SQLite em WAL/`busy_timeout` com Alembic (baseline
+`0001_baseline`, carimbando banco legado), backup automático no job diário e
+CLI `backup`, guarda de anomalia de snapshot (`PARTIAL` bloqueia regularização
+em massa), `/health` com 503 real para banco fora/degradado, evidência de erro
+separada sem sobrescrever o JSON bruto, filtro `VENCIDAS` incluindo status
+`VENCIDA`, remoção do LIMIT 1000 e registro automático de seguradoras com
+sessão no startup de produção. CI mínimo em `.github/workflows/ci.yml`. A página
 `/sessions` permite renovação
 manual e **tentativa de login automático** com credenciais no keyring/Vault; se
 houver captcha/MFA, cai no manual. A coleta automática respeita o status do
@@ -455,6 +462,12 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Janela por fonte: `completed_windows` limita a regularização por ausência ao
   período efetivamente consultado. A Consulta Expressa do Bradesco cobre 90
   dias; parcela com vencimento fora da janela é preservada mesmo ausente.
+- Anomalia de snapshot: se, por tipo concluído, a base ativa elegível é ≥
+  `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4) e o snapshot recebido cai abaixo de
+  `SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), a execução vira `PARTIAL`,
+  bloqueia a regularização automática daquele tipo e registra o detalhe no
+  erro e na evidência (`snapshot_anomalies`). Nunca zerar pendências em massa
+  por suspeita de bug de adapter.
 - Reexecutar no mesmo dia deve ser idempotente (sem duplicar parcela, pendência
   ou evento).
 
@@ -469,8 +482,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   `hx-swap="innerHTML"`; o partial não inclui o wrapper. `outerHTML` remove o
   alvo e quebra o próximo filtro/ação. Regressão em
   `tests/interfaces/test_dashboard_templates.py`.
-- Semântica dos filtros: **“Atrasadas (abertas)”** = abertas + vencidas por
-  data; **“Vencida”** = status de workflow; **“Precisa de ação”** = abertas +
+- Semântica dos filtros: **“Vencidas e atrasadas”** (`VENCIDAS`, e o card
+  “Vencidas”) = abertas ou em status `VENCIDA` com vencimento anterior a hoje;
+  **“Vencida”** = status de workflow; **“Precisa de ação”** = abertas +
   `VENCIDA`. Não confundir os dois últimos.
 - Os cards de resumo (`summary.html`) refletem os filtros de **seguradora,
   tipo e busca**; o filtro de **status** altera apenas a tabela (os cards
@@ -550,8 +564,12 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   seguradoras desatualizadas/falhas e erros de plugin), além de `warnings`,
   `scheduler` (habilitado/executando/próxima execução/agenda), `collection`
   (job em andamento, idade, fila, timeout), `renewals_running` e `plugins`
-  (prontos/em homologação/desativados). `503` quando o banco está
-  indisponível. `/health` existe para sondas de infraestrutura.
+  (prontos/em homologação/desativados). Responde `503` com `status:
+  "unavailable"` quando o banco está indisponível e `503` com `status:
+  "degraded"` quando há seguradora em `FAILED`/`PARTIAL`/`NEEDS_ATTENTION`/
+  `STALE` ou erro de plugin; `200`/`ok` no caso saudável (seguradora apenas
+  `NEVER_COLLECTED` gera aviso, não 503). `/health` existe para sondas de
+  infraestrutura.
 - Renovações rodam workers em grupo de processos próprio (Chrome/Xvfb morrem
   junto com o worker); timeout, expiração por idade máxima, `force_expire`,
   shutdown do painel e recuperação no startup encerram o grupo (`killpg`).
@@ -594,11 +612,12 @@ uv venv --python 3.12
 uv pip install -e ".[dev,rpa]"
 cp .env.example .env
 
-uv run python -m corretor.cli init-db
+uv run python -m corretor.cli init-db   # aplica migrações Alembic
 uv run python -m corretor.cli seed          # demo + dados fictícios
 uv run python -m corretor.cli collect all   # coleta manual
 uv run python -m corretor.cli collect bradesco  # exige sessão salva
 uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
+uv run python -m corretor.cli backup        # copia o SQLite (opcional: destino)
 uv run python -m corretor.cli plugins       # lista plugins e erros
 uv run uvicorn corretor.main:app --reload   # apenas desenvolvimento
 
@@ -632,7 +651,9 @@ Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `SCREENSHOT_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`,
-`COLLECTION_TIMEOUT_S`, `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
+`COLLECTION_TIMEOUT_S`, `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
+`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `BACKUP_DIR`,
+`BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,
@@ -644,6 +665,12 @@ Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `ALLIANZ_LOGIN`, `ALLIANZ_LOGIN_PASSWORD`, `ALLIANZ_AUTO_LOGIN_ENABLED`,
 `ALLIANZ_AUTO_LOGIN_HEADLESS`, `ALLIANZ_AUTO_LOGIN_TIMEOUT_S`,
 `ALLIANZ_AUTO_LOGIN_MANUAL_FALLBACK_S`, `ALLIANZ_AUTO_LOGIN_COOLDOWN_S`.
+
+O schema é criado/atualizado com Alembic (`Database.migrate()`, baseline
+`0001_baseline`, carimbando bancos legados sem `alembic_version`); SQLite usa
+WAL, `busy_timeout` e `foreign_keys=ON`. O job diário gera backup em
+`BACKUP_DIR`; restore está em `docs/DEPLOY.md`. Não recrie tabelas com
+`create_all` em produção.
 
 API Bradesco: `BRADESCO_MODE` (`auto|api|html`), `BRADESCO_API_BASE_URL`,
 `BRADESCO_API_TOKEN_URL`, `BRADESCO_API_CLIENT_ID`,

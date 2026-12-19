@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import logging
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -61,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "purge-evidence",
         help="remove evidências além do período de retenção configurado",
+    )
+    backup = sub.add_parser("backup", help="gera uma cópia de segurança do banco SQLite")
+    backup.add_argument(
+        "destination",
+        nargs="?",
+        default=None,
+        help="arquivo de destino (padrão: diretório de backups configurado)",
     )
     sub.add_parser("plugins", help="lista plugins carregados e erros")
     sub.add_parser("scheduler", help="roda o agendador diário em primeiro plano")
@@ -150,6 +158,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "purge-evidence":
         count = container.purge_evidence()
         print(f"{count} evidência(s) removida(s)")
+        return 0
+
+    if args.command == "backup":
+        container.init_db()
+        try:
+            path = container.backup_database(Path(args.destination) if args.destination else None)
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            print(f"backup: {exc}")
+            return 1
+        print(f"backup salvo em {path}")
         return 0
 
     if args.command == "scheduler":

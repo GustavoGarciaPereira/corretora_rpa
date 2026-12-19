@@ -67,6 +67,24 @@ def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
     assert "1 evidência(s) removida(s)" in capsys.readouterr().out
 
 
+def test_cli_backup_cria_arquivo(monkeypatch, tmp_path, capsys) -> None:
+    backups = tmp_path / "backups"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("BACKUP_DIR", str(backups))
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+
+    assert main(["backup"]) == 0
+    output = capsys.readouterr().out
+    files = list(backups.glob("corretor-*.db"))
+    assert len(files) == 1
+    assert str(files[0]) in output
+
+    destination = tmp_path / "manual.db"
+    assert main(["backup", str(destination)]) == 0
+    assert destination.exists()
+
+
 def test_cli_purge_evidence_remove_screenshot_de_sessao(monkeypatch, tmp_path, capsys) -> None:
     sessions_dir = tmp_path / "sessions"
     sessions_dir.mkdir()

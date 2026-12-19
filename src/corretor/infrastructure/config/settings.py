@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     plugin_paths: str = ""
     background_collection_enabled: bool = True
     collection_timeout_s: int = Field(default=900, ge=1)
+    snapshot_anomaly_min_items: int = Field(default=4, ge=1)
+    snapshot_anomaly_drop_ratio: float = Field(default=0.5, gt=0, le=1)
+
+    backup_dir: Path | None = None
+    backup_retention_days: int = Field(default=30, ge=1)
 
     bradesco_state_path: Path = BASE_DIR / "data" / "sessions" / "bradesco.json"
     bradesco_login_url: str = (
@@ -126,6 +131,17 @@ class Settings(BaseSettings):
         if value not in {"development", "production"}:
             raise ValueError("ENVIRONMENT deve ser 'development' ou 'production'")
         return value
+
+    @property
+    def backup_directory(self) -> Path:
+        if self.backup_dir is not None:
+            return Path(self.backup_dir).expanduser()
+        prefix = "sqlite:///"
+        if self.database_url.startswith(prefix):
+            raw = self.database_url.removeprefix(prefix)
+            if raw and raw != ":memory:":
+                return Path(raw).expanduser().parent / "backups"
+        return BASE_DIR / "data" / "backups"
 
     @property
     def plugin_path_list(self) -> list[Path]:

@@ -38,11 +38,12 @@ def test_run_daily_job_coleta_marca_vencidas_e_expurga(container, monkeypatch) -
     monkeypatch.setattr(container.jobs, "wait", fake_wait)
     monkeypatch.setattr(container, "mark_overdue", lambda: calls.append("overdue") or 2)
     monkeypatch.setattr(container, "purge_evidence", lambda: calls.append("purge") or 1)
+    monkeypatch.setattr(container, "backup_database", lambda: calls.append("backup"))
 
     container.run_daily_job()
 
     assert calls[0] == ("collect", {"include_discovery": False, "auto_renew": True})
-    assert calls[1:] == ["overdue", "purge"]
+    assert calls[1:] == ["overdue", "purge", "backup"]
 
 
 def test_run_daily_job_nao_trava_com_coleta_lenta(container, monkeypatch) -> None:

@@ -75,3 +75,11 @@ def test_mark_overdue_marca_apenas_vencidas_e_e_idempotente(container, store) ->
     assert any(event.note == "Vencimento ultrapassado" for event in detail.events)
 
     assert container.pendency_service(store).mark_overdue() == 0
+
+    overdue_filtered = store.list_pendencies(PendencyFilters(status="VENCIDAS"), today)
+    assert [view.installment_number for view in overdue_filtered] == [1]
+    summary = store.summary(today, container.stale_before())
+    assert summary.overdue == 1
+    assert summary.total_open == 1
+
+    assert container.pendency_service(store).mark_overdue() == 0

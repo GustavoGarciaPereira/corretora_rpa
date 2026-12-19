@@ -266,11 +266,12 @@ manual. Detalhes em [`docs/adapters/bradesco.md`](docs/adapters/bradesco.md).
 
 - Python 3.12 + `uv`
 - FastAPI + Jinja2 + HTMX (vendorizado)
-- SQLAlchemy 2.0 + SQLite (dev) / PostgreSQL (produção)
+- SQLAlchemy 2.0 + SQLite (WAL) + Alembic
 - Pydantic v2 + pydantic-settings + PyYAML
 - APScheduler
 - pytest + ruff
 - Playwright (opcional, extra `rpa`)
+- CI em GitHub Actions (`.github/workflows/ci.yml`)
 
 ## Setup
 
@@ -295,10 +296,15 @@ uv run python -m corretor.cli collect all
 uv run python -m corretor.cli collect bradesco
 uv run python -m corretor.cli mark-overdue
 uv run python -m corretor.cli purge-evidence
+uv run python -m corretor.cli backup
 uv run python -m corretor.cli plugins
 uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
 ```
+
+O banco é migrado com Alembic no `init-db`/startup (baseline `0001_baseline`)
+e o job diário gera backup do SQLite em `BACKUP_DIR`. Os procedimentos de
+migração, backup e restore estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ### Configuração (`.env`)
 
@@ -306,7 +312,9 @@ uv run ruff check . && uv run ruff format --check .
 `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`, `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`,
 `TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`,
 `BACKGROUND_COLLECTION_ENABLED`, `COLLECTION_TIMEOUT_S` (watchdog da coleta,
-padrão 900s), `LOG_LEVEL`,
+padrão 900s), `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
+`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `BACKUP_DIR` (padrão
+`data/backups`), `BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`,
 `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,

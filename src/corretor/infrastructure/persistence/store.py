@@ -528,7 +528,7 @@ class SqlAlchemyStore:
             stmt = stmt.where(PendencyModel.workflow_status.in_(OPEN_VALUES))
         elif filters.status == OVERDUE_FILTER:
             stmt = stmt.where(
-                PendencyModel.workflow_status.in_(OPEN_VALUES),
+                PendencyModel.workflow_status.in_((*OPEN_VALUES, WorkflowStatus.VENCIDA.value)),
                 InstallmentModel.due_date < today,
             )
         elif filters.status == ACTION_FILTER:
@@ -542,9 +542,7 @@ class SqlAlchemyStore:
                 return []
             stmt = stmt.where(PendencyModel.workflow_status == status.value)
 
-        stmt = stmt.order_by(InstallmentModel.due_date.asc(), PolicyModel.insured_name.asc()).limit(
-            1000
-        )
+        stmt = stmt.order_by(InstallmentModel.due_date.asc(), PolicyModel.insured_name.asc())
 
         rows = self.session.execute(stmt).all()
         return [
@@ -599,7 +597,7 @@ class SqlAlchemyStore:
         overdue = (
             self.session.scalar(
                 base.where(
-                    PendencyModel.workflow_status.in_(OPEN_VALUES),
+                    PendencyModel.workflow_status.in_((*OPEN_VALUES, WorkflowStatus.VENCIDA.value)),
                     InstallmentModel.due_date < today,
                 )
             )
@@ -789,14 +787,34 @@ class SqlAlchemyStore:
 
     def list_insurer_health(self, stale_before: datetime) -> list[InsurerHealth]:
         insurers = self.session.scalars(select(InsurerModel).order_by(InsurerModel.name)).all()
+        latest_by_insurer: dict[int, CollectionRunModel] = {}
+        insurer_ids = [insurer.id for insurer in insurers]
+        if insurer_ids:
+            ranked = (
+                select(
+                    CollectionRunModel.id.label("run_id"),
+                    func.row_number()
+                    .over(
+                        partition_by=CollectionRunModel.insurer_id,
+                        order_by=(
+                            CollectionRunModel.started_at.desc(),
+                            CollectionRunModel.id.desc(),
+                        ),
+                    )
+                    .label("position"),
+                )
+                .where(CollectionRunModel.insurer_id.in_(insurer_ids))
+                .subquery()
+            )
+            latest_runs = self.session.scalars(
+                select(CollectionRunModel)
+                .join(ranked, CollectionRunModel.id == ranked.c.run_id)
+                .where(ranked.c.position == 1)
+            ).all()
+            latest_by_insurer = {run.insurer_id: run for run in latest_runs}
         result: list[InsurerHealth] = []
         for insurer in insurers:
-            last_run = self.session.scalar(
-                select(CollectionRunModel)
-                .where(CollectionRunModel.insurer_id == insurer.id)
-                .order_by(CollectionRunModel.started_at.desc())
-                .limit(1)
-            )
+            last_run = latest_by_insurer.get(insurer.id)
             is_stale = insurer.last_success_at is None or insurer.last_success_at < stale_before
             result.append(
                 InsurerHealth(

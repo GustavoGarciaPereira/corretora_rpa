@@ -61,7 +61,8 @@ class Container:
     def init_db(self) -> None:
         apply_private_umask()
         ensure_private_dir(self.settings.evidence_dir)
-        self.db.create_all()
+        ensure_private_dir(self.settings.backup_directory)
+        self.db.migrate()
 
     def initialize(self) -> None:
         self.init_db()
@@ -72,11 +73,57 @@ class Container:
             )
         if recovered:
             logger.warning("%s execução(ões) interrompida(s) marcada(s) como falha", recovered)
+        if self.settings.environment == "production":
+            self.ensure_session_insurers()
         self._recover_renewals()
         self.purge_evidence()
         self._warn_exposed_paths()
         if self.settings.seed_demo:
             self.seed_demo()
+
+    def ensure_session_insurers(self) -> int:
+        """Garante linha em ``insurers`` para plugins com sessão em instalação limpa."""
+        created = 0
+        with self.session() as store:
+            for manifest in self.plugins.manifests():
+                if not manifest.requires_session or manifest.status == "disabled":
+                    continue
+                if store.get_insurer_by_slug(manifest.slug) is not None:
+                    continue
+                store.create_insurer(
+                    slug=manifest.slug,
+                    name=manifest.name,
+                    adapter=manifest.slug,
+                    active=True,
+                )
+                created += 1
+        if created:
+            logger.info("%s seguradora(s) com sessão registrada(s) na inicialização", created)
+        return created
+
+    def backup_database(self, destination: Path | None = None) -> Path:
+        """Copia o banco SQLite em segurança e aplica a retenção de backups."""
+        now = self.clock.now()
+        if destination is None:
+            directory = self.settings.backup_directory
+            ensure_private_dir(directory)
+            stamp = now.strftime("%Y%m%d-%H%M%S")
+            candidate = directory / f"corretor-{stamp}.db"
+            counter = 2
+            while candidate.exists():
+                candidate = directory / f"corretor-{stamp}-{counter}.db"
+                counter += 1
+            destination = candidate
+        path = self.db.backup_to(destination)
+        cutoff = now - timedelta(days=self.settings.backup_retention_days)
+        removed = purge_files_older_than(
+            self.settings.backup_directory,
+            "corretor-*.db",
+            cutoff,
+        )
+        if removed:
+            logger.info("backup: %s arquivo(s) antigo(s) removido(s)", removed)
+        return path
 
     def _recover_renewals(self) -> None:
         for slug, manager in self.renewals.items():
@@ -90,6 +137,7 @@ class Container:
             BASE_DIR / ".env",
             self.settings.evidence_dir,
             self.settings.discovery_dir,
+            self.settings.backup_directory,
             *state_paths,
             *(path.parent for path in state_paths),
         ]
@@ -106,6 +154,8 @@ class Container:
             provider=self.plugins,
             evidence=self.evidence,
             clock=self.clock,
+            anomaly_min_items=self.settings.snapshot_anomaly_min_items,
+            anomaly_drop_ratio=self.settings.snapshot_anomaly_drop_ratio,
         )
 
     def pendency_service(self, store: SqlAlchemyStore) -> PendencyService:
@@ -315,16 +365,22 @@ class Container:
             )
         overdue = self.mark_overdue()
         purged = self.purge_evidence()
+        try:
+            backup_path = self.backup_database()
+        except Exception:  # noqa: BLE001 - backup não pode derrubar a coleta diária
+            logger.exception("falha ao gerar backup do banco")
+            backup_path = None
         successes = sum(1 for outcome in outcomes if outcome.ok)
         partials = sum(1 for outcome in outcomes if outcome.partial)
         logger.info(
             "coleta diária: %s sucesso(s), %s parcial(is), %s falha(s), "
-            "%s vencida(s) marcada(s), %s evidência(s) expurgada(s)",
+            "%s vencida(s) marcada(s), %s evidência(s) expurgada(s), backup=%s",
             successes,
             partials,
             len(outcomes) - successes - partials,
             overdue,
             purged,
+            backup_path or "falhou",
         )
         if finished is not None and finished.error:
             logger.warning("coleta diária: %s", finished.error)

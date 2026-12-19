@@ -1,16 +1,31 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 import corretor
+from corretor.application.dto import InsurerHealth
 from corretor.domain.enums import InsurerState
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
 from ..dependencies import get_container, get_store
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
+
+CRITICAL_STATES = frozenset(
+    {
+        InsurerState.FAILED,
+        InsurerState.PARTIAL,
+        InsurerState.NEEDS_ATTENTION,
+        InsurerState.STALE,
+    }
+)
 
 
 @router.get("/health")
@@ -20,15 +35,27 @@ def healthz(
     container: Container = Depends(get_container),
 ):
     database_ok = container.db.ping()
-    health = store.list_insurer_health(container.stale_before())
+    health: list[InsurerHealth] = []
+    if database_ok:
+        try:
+            health = store.list_insurer_health(container.stale_before())
+        except SQLAlchemyError:
+            logger.exception("health: falha ao consultar o banco")
+            database_ok = False
     attention = [item.slug for item in health if item.state.needs_attention]
+    critical = [item.slug for item in health if item.state in CRITICAL_STATES]
     stale = [item.slug for item in health if item.state is InsurerState.STALE]
     failed = [item.slug for item in health if item.state is InsurerState.FAILED]
     partial = [item.slug for item in health if item.state is InsurerState.PARTIAL]
     needs_attention = [item.slug for item in health if item.state is InsurerState.NEEDS_ATTENTION]
     never_collected = [item.slug for item in health if item.state is InsurerState.NEVER_COLLECTED]
     plugin_errors = len(container.plugins.errors)
-    status = "ok" if database_ok and not attention and not plugin_errors else "degraded"
+    if not database_ok:
+        status = "unavailable"
+    elif critical or plugin_errors:
+        status = "degraded"
+    else:
+        status = "ok"
 
     auto = container.auto_collection_status()
     scheduler = auto["scheduler"]
@@ -66,6 +93,10 @@ def healthz(
         warnings.append("scheduler_not_running")
     if not auto["ready"]:
         warnings.append("no_ready_plugins")
+    if never_collected:
+        warnings.append("never_collected_insurers")
+    if not database_ok:
+        warnings.append("database_unavailable")
 
     return JSONResponse(
         {
@@ -73,6 +104,7 @@ def healthz(
             "version": corretor.__version__,
             "database": database_ok,
             "attention_insurers": attention,
+            "critical_insurers": critical,
             "stale_insurers": stale,
             "failed_insurers": failed,
             "partial_insurers": partial,
@@ -95,5 +127,5 @@ def healthz(
                 "errors": plugin_errors,
             },
         },
-        status_code=200 if database_ok else 503,
+        status_code=200 if status == "ok" else 503,
     )

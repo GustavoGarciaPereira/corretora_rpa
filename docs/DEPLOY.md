@@ -55,6 +55,69 @@ burla o gate; o endereço considerado é sempre o do socket.
   desligado. Screenshots de falha usam `SCREENSHOT_RETENTION_DAYS` (padrão 7
   dias); evidências e descobertas usam `EVIDENCE_RETENTION_DAYS` (padrão 90).
 
+## Banco, migrações e backup
+
+O SQLite roda em modo **WAL** (`PRAGMA journal_mode=WAL`) com
+`busy_timeout=5000` e `foreign_keys=ON`, permitindo que o painel leia enquanto
+uma coleta grava. O schema é versionado com **Alembic**; o baseline é
+`0001_baseline`.
+
+- `corretor init-db`, o startup do painel e os comandos da CLI aplicam as
+  migrações pendentes (`upgrade head`). Um banco legado criado com `create_all`
+  (sem `alembic_version`) recebe `stamp head` automaticamente, sem perder dados.
+- Para criar uma migração nova durante o desenvolvimento:
+
+  ```bash
+  uv run alembic revision --autogenerate -m "descrição"
+  uv run alembic upgrade head
+  ```
+
+- O **job diário** gera um backup consistente do SQLite (API de backup do
+  SQLite) em `BACKUP_DIR` (padrão `data/backups`) depois da coleta e do
+  `mark-overdue`. Backups com mais de `BACKUP_RETENTION_DAYS` (padrão 30) são
+  removidos. Falha de backup é registrada em log e não derruba a coleta.
+- O backup também pode ser gerado manualmente:
+
+  ```bash
+  uv run python -m corretor.cli backup
+  uv run python -m corretor.cli backup /caminho/backup.db
+  ```
+
+  Os arquivos são gravados com permissão `0600` (diretório `0700`).
+
+### Restaurar um backup
+
+1. Pare o painel (`systemctl --user stop corretor-panel`) para não haver
+   escrita concorrente.
+2. Guarde o banco atual e copie o backup escolhido sobre `DATABASE_URL`
+   (por exemplo `data/corretor.db`). Se houver `-wal`/`-shm` ao lado, remova-os
+   antes de iniciar.
+3. Corrija as permissões (`chmod 600` no arquivo, `700` no diretório) e rode
+   `uv run python -m corretor.cli init-db` para confirmar que as migrações estão
+   no head.
+4. Suba o painel e valide `GET /health` (`status: "ok"`, `database: true`) e
+   algumas pendências na tela. Guarde o backup testado e registre a data.
+
+Teste o restore periodicamente em uma cópia temporária (nunca no banco real):
+copie o arquivo `.db` para `/tmp`, abra com SQLite ou aponte `DATABASE_URL`
+para a cópia e rode o painel em outra porta.
+
+## Saúde e watchdog
+
+- `GET /health` e `GET /healthz` respondem `200` quando `status: "ok"` e
+  `503` quando o banco está fora (`status: "unavailable"`, `database: false`)
+  ou há degradação (`status: "degraded"`: seguradora em `FAILED`, `PARTIAL`,
+  `NEEDS_ATTENTION` ou `STALE`, ou erro de plugin). Seguradora apenas
+  `NEVER_COLLECTED` gera aviso, mas não derruba o health.
+- Use o health em monitor externo (systemd watchdog, cron, uptime check local)
+  alarmando em `503` e em `warnings` como `scheduler_disabled`,
+  `scheduler_not_running`, `no_ready_plugins` e `never_collected_insurers`.
+- A coleta diária também grava backup e o watchdog de coleta encerra jobs
+  acima de `COLLECTION_TIMEOUT_S`. Queda abrupta de snapshot (base ≥
+  `SNAPSHOT_ANOMALY_MIN_ITEMS` e queda > `SNAPSHOT_ANOMALY_DROP_RATIO`) vira
+  `PARTIAL` e bloqueia regularização automática; o evento fica no erro da run e
+  na evidência JSON.
+
 ## Reverse proxy no mesmo host
 
 Se houver nginx/Caddy na mesma máquina, todo request chega ao uvicorn como

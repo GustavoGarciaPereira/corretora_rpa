@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -257,3 +259,61 @@ def test_sessao_expirada_preserva_ultimo_sucesso(container, store) -> None:
     assert health.last_success_at is not None
     assert health.state is InsurerState.NEEDS_ATTENTION
     assert statuses_by_kind(store, container)[PendencyKind.PARCELA] is WorkflowStatus.DETECTADA
+
+
+def test_queda_abrupta_no_snapshot_gera_partial_e_nao_regulariza(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    parcelas = [raw(number, PendencyKind.PARCELA) for number in range(1, 5)]
+    adapter = StaticReportAdapter(parcelas, {PendencyKind.PARCELA})
+    service = service_for(container, store, adapter)
+
+    assert service.collect("demo").status is RunStatus.SUCCESS
+
+    adapter.items = [parcelas[0]]
+    outcome = service.collect("demo")
+
+    assert outcome.status is RunStatus.PARTIAL
+    assert outcome.resolved_count == 0
+    assert "anomalia" in outcome.error
+    assert "regularização automática bloqueada" in outcome.error
+    views = store.list_pendencies(PendencyFilters(), container.clock.today())
+    assert len(views) == 4
+    assert all(view.workflow_status is WorkflowStatus.DETECTADA for view in views)
+    run = store.list_runs(1)[0]
+    assert run.status is RunStatus.PARTIAL
+    assert run.evidence_path
+    document = json.loads(Path(run.evidence_path).read_text(encoding="utf-8"))
+    assert document["payload"]["snapshot_anomalies"]["PARCELA"] == {
+        "previous": 4,
+        "incoming": 1,
+    }
+    health = store.list_insurer_health(container.stale_before())[0]
+    assert health.state is InsurerState.PARTIAL
+
+
+def test_falha_apos_coleta_preserva_evidencia_bruta(container, store, monkeypatch) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticReportAdapter([raw(1, PendencyKind.PARCELA)], {PendencyKind.PARCELA})
+    service = service_for(container, store, adapter)
+
+    def broken_apply_diff(*args, **kwargs):
+        raise AdapterError("falha ao aplicar diff")
+
+    monkeypatch.setattr(store, "apply_diff", broken_apply_diff)
+    outcome = service.collect("demo")
+
+    assert outcome.status is RunStatus.FAILED
+    assert "falha ao aplicar diff" in outcome.error
+    run = store.list_runs(1)[0]
+    raw_path = Path(run.evidence_path)
+    assert raw_path.name == f"{run.id:06d}-demo.json"
+    assert raw_path.exists()
+    raw_document = json.loads(raw_path.read_text(encoding="utf-8"))
+    assert raw_document["payload"]["raw"]
+    assert raw_document["error"] is None
+
+    error_path = container.evidence.base_dir / f"{run.id:06d}-demo-error.json"
+    assert error_path.exists()
+    error_document = json.loads(error_path.read_text(encoding="utf-8"))
+    assert "falha ao aplicar diff" in error_document["error"]
+    assert error_document["payload"]["raw_evidence_path"] == str(raw_path)

@@ -42,7 +42,10 @@ class PendencyView:
 
     @property
     def is_overdue(self) -> bool:
-        return self.workflow_status.is_open and self.days_until_due < 0
+        overdue_status = self.workflow_status.is_open or (
+            self.workflow_status is WorkflowStatus.VENCIDA
+        )
+        return overdue_status and self.days_until_due < 0
 
     @property
     def is_due_soon(self) -> bool:
