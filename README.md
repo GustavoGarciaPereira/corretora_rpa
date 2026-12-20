@@ -146,25 +146,30 @@ pasta e `__init__.py` reexportando os nomes públicos.
 
 ## Como adicionar uma seguradora (plug-and-play)
 
-1. Copie `src/corretor/plugins/_template/` para
-   `src/corretor/plugins/<slug>/`.
+1. Gere o plugin a partir do modelo:
+   `uv run python -m corretor.cli plugin new <slug> --name "Nome da Seguradora"`
+   (use `--session` para portais com login; `--dir` aponta outro diretório de
+   plugins, que precisa estar em `PLUGIN_PATHS`).
 2. Ajuste `manifest.yaml` (`slug`, `name`, `version`, `status`). Para portais
-   com login, declare também o bloco `session` (caminho do estado, URL de
+   com login, preencha o bloco `session` (caminho do estado, URL de
    login, scripts de renovação/auto-login, marcadores de worker, provedor de
    credenciais, source `keyring`/`env`, chaves de ambiente, textos do comando
    manual e `auto_login_enabled`/timeouts/cooldown). O gerenciador de renovação
    genérico usa esse bloco e aceita override por variáveis `SLUG_*`/settings.
    As chaves de configuração do adapter entram no bloco `config` do manifest
-   (com `secret_config` para valores sensíveis); o `Settings` do núcleo só
-   contém opções globais e rejeita chaves que não estejam declaradas nos
-   manifests. Credenciais no keyring são genéricas (`corretor credentials set
-   <slug>`).
-3. Implemente `create_adapter(manifest, context)` retornando um objeto com
-   `fetch_pending() -> list[RawInstallment]`.
+   (com `secret_config` para valores sensíveis, sem valor padrão); o `Settings`
+   do núcleo só contém opções globais e rejeita chaves que não estejam
+   declaradas nos manifests. Credenciais no keyring são genéricas
+   (`corretor credentials set <slug>`).
+3. Implemente `fetch_pending() -> list[RawInstallment]` em `adapter.py` (o
+   `plugin.py` já expõe `create_adapter(manifest, context)`).
 4. Garanta que a coleta devolva um **snapshot completo** e levante
    `AdapterError` em caso de falha/parse parcial.
-5. Rode os testes de contrato e reinicie a aplicação. O plugin aparece em
-   `/plugins`.
+5. Rode `uv run python -m corretor.cli plugin check <slug>` — o mesmo
+   checklist de prontidão aparece no cartão de `/plugins` (manifesto, contrato,
+   somente leitura, imports proibidos, sessão/scripts/credenciais). Rode
+   `pytest` e reinicie a aplicação; depois de coletas reais `SUCCESS`, mude
+   `status` para `ready`.
 
 Nenhuma mudança em `domain`, `application` ou `infrastructure` é necessária.
 

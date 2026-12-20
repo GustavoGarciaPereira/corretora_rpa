@@ -7,6 +7,13 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
+import corretor
+from corretor.application.logic import (
+    CHECK_FAIL,
+    CHECK_OK,
+    CHECK_WARN,
+    OnboardingReport,
+)
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.credentials import (
@@ -17,6 +24,12 @@ from corretor.infrastructure.credentials import (
 )
 from corretor.infrastructure.logging import configure_logging
 from corretor.infrastructure.plugin_config import manifest_for_slug
+from corretor.infrastructure.plugins import (
+    PluginRegistry,
+    default_script_dirs,
+    onboarding_report_for,
+    scaffold_plugin,
+)
 from corretor.infrastructure.scheduling import daily_collection_trigger
 from corretor.infrastructure.session_factory import resolve_renewal_profile
 
@@ -79,6 +92,19 @@ def build_parser() -> argparse.ArgumentParser:
     credentials = sub.add_parser("credentials", help="gerencia credenciais no cofre/keyring")
     credentials.add_argument("action", choices=["set", "status", "clear"])
     credentials.add_argument("portal")
+
+    plugin = sub.add_parser("plugin", help="cria e valida plugins de seguradora")
+    plugin_sub = plugin.add_subparsers(dest="plugin_command", required=True)
+    plugin_new = plugin_sub.add_parser("new", help="cria um plugin a partir do modelo")
+    plugin_new.add_argument("slug")
+    plugin_new.add_argument("--name", required=True)
+    plugin_new.add_argument(
+        "--session", action="store_true", help="declara sessão/login no manifesto"
+    )
+    plugin_new.add_argument("--dir", default=None, help="diretório de plugins de destino")
+    plugin_check = plugin_sub.add_parser("check", help="valida a prontidão de um plugin")
+    plugin_check.add_argument("slug", nargs="?", default="all")
+    plugin_check.add_argument("--path", default=None, help="diretório do plugin no disco")
     return parser
 
 
@@ -123,6 +149,115 @@ def _credentials(settings: Settings, action: str, portal: str) -> int:
     return 2
 
 
+_ONBOARDING_MARKS = {CHECK_OK: "ok", CHECK_WARN: "aviso", CHECK_FAIL: "falha"}
+
+
+def _print_onboarding_report(report: OnboardingReport) -> None:
+    print(f"{report.slug} — {report.name} (status: {report.status})")
+    for check in report.checks:
+        detail = f": {check.detail}" if check.detail else ""
+        print(f"  [{_ONBOARDING_MARKS[check.status]:5}] {check.label}{detail}")
+        if check.hint:
+            print(f"           {check.hint}")
+    if report.auto_ready:
+        print("Pronto para coleta automática.")
+    elif report.ready:
+        print("Sem bloqueios; mude status para 'ready' para entrar na coleta automática.")
+    else:
+        print(f"{len(report.blockers)} bloqueio(s) para ativar.")
+
+
+def _plugin_target_dir(settings: Settings, slug: str, explicit: str | None) -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve() / slug
+    roots = settings.plugin_path_list
+    if roots:
+        return roots[0].expanduser().resolve() / slug
+    return Path(corretor.__file__).resolve().parent / "plugins" / slug
+
+
+def _load_error_for(path: Path) -> str:
+    registry = PluginRegistry([path.parent])
+    for error in registry.errors:
+        if Path(error.path).resolve() == path:
+            return error.error
+    return ""
+
+
+def _plugin_new(
+    settings: Settings,
+    slug: str,
+    name: str,
+    requires_session: bool,
+    explicit_dir: str | None,
+) -> int:
+    target = _plugin_target_dir(settings, slug, explicit_dir)
+    try:
+        created = scaffold_plugin(target, slug, name, requires_session=requires_session)
+    except (ValueError, FileExistsError, FileNotFoundError) as exc:
+        print(f"plugin: {exc}")
+        return 1
+    print(f"plugin criado em {target}")
+    for file in created:
+        print(f"  {file.name}")
+
+    builtin_root = Path(corretor.__file__).resolve().parent / "plugins"
+    roots = [builtin_root, *(path.expanduser().resolve() for path in settings.plugin_path_list)]
+    if target.parent not in roots:
+        print(
+            f"aviso: adicione {target.parent} em PLUGIN_PATHS para o painel carregar este plugin."
+        )
+
+    report = onboarding_report_for(target, scripts_dirs=default_script_dirs())
+    print("")
+    _print_onboarding_report(report)
+    print(
+        "Próximos passos: implemente fetch_pending(), ajuste "
+        f"{target / 'manifest.yaml'} e rode `plugin check {slug}`."
+    )
+    return 0
+
+
+def _plugin_check(container: Container, slug: str, path: str | None) -> int:
+    if path:
+        target = Path(path).expanduser().resolve()
+        if not target.is_dir():
+            print(f"plugin: diretório não encontrado: {target}")
+            return 2
+        report = onboarding_report_for(
+            target,
+            scripts_dirs=default_script_dirs(),
+            load_error=_load_error_for(target),
+        )
+        _print_onboarding_report(report)
+        return 0 if report.ready else 1
+
+    manifests = container.plugins.manifests()
+    if slug != "all":
+        manifests = [manifest for manifest in manifests if manifest.slug == slug]
+        if not manifests:
+            print(f"plugin não encontrado: {slug}")
+            return 2
+    errors_by_path = {Path(error.path).resolve(): error.error for error in container.plugins.errors}
+    exit_code = 0
+    for index, manifest in enumerate(manifests):
+        source = container.plugins.source_for(manifest.slug)
+        if source is None:
+            continue
+        target = Path(source).resolve()
+        report = onboarding_report_for(
+            target,
+            scripts_dirs=default_script_dirs(),
+            load_error=errors_by_path.get(target, ""),
+        )
+        if index:
+            print("")
+        _print_onboarding_report(report)
+        if not report.ready:
+            exit_code = 1
+    return exit_code
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()
@@ -142,6 +277,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "credentials":
         return _credentials(settings, args.action, args.portal)
+
+    if args.command == "plugin":
+        if args.plugin_command == "new":
+            return _plugin_new(settings, args.slug, args.name, args.session, args.dir)
+        return _plugin_check(container, args.slug, args.path)
 
     if args.command == "plugins":
         for manifest in container.plugins.manifests():

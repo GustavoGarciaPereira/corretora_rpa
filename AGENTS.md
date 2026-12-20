@@ -195,7 +195,7 @@ src/corretor/
   application/            # casos de uso e regras de aplicação
     dto/                  # um DTO por arquivo
     ports/                # Store, AdapterProvider, EvidenceStore etc.
-    logic/                # funções puras: normalization.py, diff.py
+    logic/                # funções puras: normalization.py, diff.py, plugin_onboarding.py
     services/             # CollectionService, PendencyService
   infrastructure/         # implementações concretas
     config/settings.py
@@ -216,6 +216,7 @@ src/corretor/
       registry.py
       loaded_plugin.py
       plugin_load_error.py
+      onboarding.py       # inspeção de prontidão e scaffold a partir de _template
     container.py          # composition root (wiring manual)
   interfaces/             # entrada/saída
     web/
@@ -401,6 +402,18 @@ def create_adapter(manifest: AdapterManifest, context: PluginContext) -> DemoAda
   pode ser coletado manualmente por slug com aviso, `disabled` é bloqueado.
 - Novo plugin não pode alterar `domain`, `application` ou `infrastructure`.
 - Contrato coberto por teste em `tests/plugins/`; todo plugin deve passá-lo.
+- Onboarding guiado: `corretor plugin new <slug> --name "..." [--session]`
+  cria o plugin a partir de `_template` (o destino padrão é o primeiro
+  `PLUGIN_PATHS` ou o diretório embutido; `--dir` escolhe outro) e
+  `corretor plugin check [slug|--path <dir>]` valida prontidão — manifesto,
+  contrato `create_adapter`/`fetch_pending`, capability `read_only`, imports
+  proibidos (`corretor.infrastructure`/`corretor.interfaces`), sessão
+  declarada, scripts em `embedded_tools`/`tools`, credenciais e segredos sem
+  valor padrão. A lógica pura mora em
+  `application/logic/plugin_onboarding.py`; a leitura de disco/AST e o
+  scaffold ficam em `infrastructure/plugins/onboarding.py`. `/plugins` exibe o
+  mesmo checklist por cartão (badge de prontidão) e a seção “Adicionar
+  seguradora”.
 - Sessão/renovação é declarativa no `manifest.yaml`: o núcleo cria os
   gerenciadores de renovação de forma genérica (`session_factory.py`), expõe
   caminho de estado/comando/dica em `/sessions` e `/plugins` sem hardcode de
@@ -625,8 +638,11 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   exportação; busca vazia mostra “Nenhum resultado para estes filtros” e o
   aviso de seguradora em atenção separado.
 - Página `/plugins` (Seguradoras) usa rótulos operacionais (“Em homologação”,
-  “Disponível”, “Demonstração”), mostra saúde e ação principal, e esconde
-  versão/capabilities/caminho do state em “Detalhes técnicos”; o plugin demo
+  “Disponível”, “Demonstração”), mostra saúde, prontidão para produção
+  (bloqueios/avisos via `plugin check`, com dica de correção) e ação principal,
+  esconde versão/capabilities/caminho do state em “Detalhes técnicos” e traz a
+  seção “Adicionar seguradora” com o fluxo guiado (`plugin new` → implementar
+  → `plugin check` → promover a `ready`). O plugin demo
   só aparece em `development`. Permite **coletar agora** por seguradora,
   inclusive `discovery`; a ação roda em background, tenta renovar a sessão
   automaticamente e repete a coleta.
@@ -695,6 +711,8 @@ uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
 uv run python -m corretor.cli purge-data    # aplica só a retenção do banco
 uv run python -m corretor.cli backup        # copia o SQLite (opcional: destino)
 uv run python -m corretor.cli plugins       # lista plugins e erros
+uv run python -m corretor.cli plugin new porto --name "Porto Seguro" --session  # cria plugin a partir do modelo
+uv run python -m corretor.cli plugin check porto   # valida prontidão (ou 'all' / --path)
 uv build                                    # wheel inclui migrations/templates/static/tools embutidos
 uv run uvicorn corretor.main:app --reload   # apenas desenvolvimento
 

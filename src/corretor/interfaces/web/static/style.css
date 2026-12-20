@@ -1021,6 +1021,52 @@ tr.row-overdue:hover {
   margin-top: 8px;
 }
 
+.plugin-onboarding {
+  gap: 6px;
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.checklist .check {
+  display: flex;
+  font-size: 0.78rem;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.checklist .check-mark {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.checklist .check.ok .check-mark {
+  color: var(--ok);
+}
+
+.checklist .check.warn .check-mark {
+  color: var(--warn);
+}
+
+.checklist .check.fail .check-mark {
+  color: var(--danger);
+}
+
+.onboarding-steps {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.onboarding-steps li + li {
+  margin-top: 4px;
+}
+
 .danger-zone {
   border-top: 1px dashed var(--border);
   margin-top: 10px;

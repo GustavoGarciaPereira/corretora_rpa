@@ -111,6 +111,37 @@
     </div>
     {% endif %}
 
+    {% set report = onboarding_by_slug.get(manifest.slug) %}
+    {% if report %}
+    <div class="plugin-health plugin-onboarding">
+      <div>
+        {% if report.auto_ready %}
+        <span class="badge success">Pronto para produção</span>
+        {% elif report.ready %}
+        <span class="badge warn">Pronto para homologar</span>
+        {% else %}
+        <span class="badge danger">{{ report.blockers|length|pluralize("bloqueio", "bloqueios") }} para ativar</span>
+        {% endif %}
+      </div>
+      {% if report.blockers or report.warnings %}
+      <details class="advanced">
+        <summary class="small muted">Prontidão para produção</summary>
+        <ul class="checklist">
+          {% for check in report.checks %}
+          <li class="check {{ check.status }}">
+            <span class="check-mark" aria-hidden="true">{{ '✓' if check.status == 'ok' else ('!' if check.status == 'warn' else '×') }}</span>
+            <span>
+              {{ check.label }}{% if check.detail %} — {{ check.detail }}{% endif %}
+              {% if check.status != 'ok' and check.hint %}<br><span class="muted small">{{ check.hint }}</span>{% endif %}
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if manifest.status != 'disabled' %}
     <div class="actions">
       <form method="post" action="/plugins/{{ manifest.slug }}/collect">
@@ -146,4 +177,29 @@
   <div class="empty">Nenhum plugin encontrado.</div>
   {% endfor %}
 </div>
+
+<section class="panel" aria-labelledby="onboarding-title">
+  <div class="panel-header">
+    <strong id="onboarding-title">Adicionar seguradora</strong>
+  </div>
+  <p class="muted small">Uma nova seguradora entra como plugin, sem alterar o núcleo do sistema.</p>
+  <ol class="onboarding-steps small">
+    <li>
+      <code>uv run python -m corretor.cli plugin new &lt;slug&gt; --name "Nome da Seguradora"</code>
+      cria o plugin a partir do modelo (use <code>--session</code> para portais com login).
+    </li>
+    <li>
+      Implemente <code>fetch_pending()</code> retornando o snapshot completo e ajuste a
+      sessão em <code>manifest.yaml</code>.
+    </li>
+    <li>
+      <code>uv run python -m corretor.cli plugin check &lt;slug&gt;</code> lista o que falta;
+      a prontidão de cada plugin aparece no respectivo cartão acima.
+    </li>
+    <li>
+      Valide coletas reais <code>SUCCESS</code> e mude <code>status</code> para
+      <code>ready</code> para entrar na coleta automática.
+    </li>
+  </ol>
+</section>
 {% endblock %}

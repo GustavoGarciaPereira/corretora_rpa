@@ -101,6 +101,10 @@ class PluginRegistry:
     def has(self, slug: str) -> bool:
         return slug in self._plugins
 
+    def source_for(self, slug: str) -> str | None:
+        plugin = self._plugins.get(slug)
+        return plugin.source if plugin is not None else None
+
     def manifests(self) -> list[AdapterManifest]:
         return sorted(
             (plugin.manifest for plugin in self._plugins.values()),

@@ -169,6 +169,13 @@ def main() -> int:
         body = page.locator("body").inner_text()
         print("  allianz listada:", "Allianz Seguros" in body)
         print("  bradesco listado:", "Bradesco Seguros" in body)
+        expect(page.get_by_text("Adicionar seguradora", exact=True)).to_be_visible()
+        expect(page.locator("article.plugin-card .plugin-onboarding").first).to_be_visible()
+        onboarding_text = page.locator("article.plugin-card .plugin-onboarding").first.inner_text()
+        print(
+            "  onboarding pronto:",
+            "Pronto para produção" in onboarding_text or "Pronto para homologar" in onboarding_text,
+        )
         card = page.locator("article.plugin-card", has_text="Allianz Seguros")
         card.get_by_role("button", name="Coletar agora").click(no_wait_after=True, timeout=10_000)
         page.wait_for_url("**/plugins?**", timeout=180_000)

@@ -105,6 +105,69 @@ def test_cli_backup_cria_arquivo(monkeypatch, tmp_path, capsys) -> None:
     assert destination.exists()
 
 
+def test_cli_plugin_new_e_check(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir()
+
+    assert main(["plugin", "new", "acme", "--name", "Acme Seguros", "--dir", str(plugins_dir)]) == 0
+    output = capsys.readouterr().out
+    assert "plugin criado em" in output
+    assert "[aviso] Em homologação" in output
+    assert "PLUGIN_PATHS" in output
+    assert (plugins_dir / "acme" / "manifest.yaml").is_file()
+
+    assert main(["plugin", "check", "--path", str(plugins_dir / "acme")]) == 0
+    assert "Sem bloqueios" in capsys.readouterr().out
+
+    assert main(["plugin", "new", "acme", "--name", "Acme Seguros", "--dir", str(plugins_dir)]) == 1
+    assert "já existe" in capsys.readouterr().out
+
+
+def test_cli_plugin_new_com_sessao_bloqueia_ate_configurar(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir()
+
+    assert (
+        main(
+            [
+                "plugin",
+                "new",
+                "porto",
+                "--name",
+                "Porto Seguros",
+                "--session",
+                "--dir",
+                str(plugins_dir),
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert "bloqueio(s) para ativar" in output
+    assert "login_url" in output
+
+    assert main(["plugin", "check", "--path", str(plugins_dir / "porto")]) == 1
+
+
+def test_cli_plugin_check_por_slug(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+    monkeypatch.setenv("PLUGIN_PATHS", "")
+
+    assert main(["plugin", "check", "demo"]) == 0
+    assert "Pronto para coleta automática." in capsys.readouterr().out
+
+    assert main(["plugin", "check", "nao-existe"]) == 2
+    assert "plugin não encontrado" in capsys.readouterr().out
+
+
 def test_cli_purge_evidence_remove_screenshot_de_sessao(monkeypatch, tmp_path, capsys) -> None:
     sessions_dir = tmp_path / "sessions"
     sessions_dir.mkdir()
