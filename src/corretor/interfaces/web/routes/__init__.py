@@ -7,6 +7,7 @@ from . import (
     pendencies,
     planilha,
     plugins,
+    reports,
     runs,
     sessions,
 )
@@ -19,6 +20,7 @@ ROUTERS = (
     sessions.router,
     runs.router,
     plugins.router,
+    reports.router,
     digest.router,
     export.router,
     health.router,

@@ -524,6 +524,11 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - A tela principal não expõe erro técnico nem mecânica de portal: mostra status
   amigável, idade dos dados e, quando necessário, uma ação de reconexão.
   Detalhes completos ficam em `/runs` e `/sessions`.
+- `/relatorios` consolida aging da fila de ação (abertas + `VENCIDA`),
+  valor em aberto/em atraso e totais por seguradora/produtor; filtros HTMX por
+  seguradora, produtor e tipo atualizam também `#report-filter-actions` via OOB
+  e o link `/export-relatorio.csv` (colunas detalhadas com dias e faixa de
+  atraso). A agregação é pura em `application/logic/reports.py`.
 - `/digest` (HTML) e `/digest.txt` (texto puro) consolidam o resumo
   operacional: scheduler, alertas de falha/sessão/plugin e pendências por
   seguradora; ambos usam `Cache-Control: no-store` e o texto redige URLs.

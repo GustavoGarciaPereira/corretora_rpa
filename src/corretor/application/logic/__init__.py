@@ -1,6 +1,13 @@
 from .diff import compute_diff
 from .normalization import normalize_items, sanitize_url
 from .redaction import REDACTED, redact_url, redact_urls
+from .reports import (
+    SEM_PRODUTOR,
+    SEM_PRODUTOR_LABEL,
+    aging_bucket_key,
+    aging_bucket_label,
+    build_management_report,
+)
 from .snapshot_anomaly import (
     AnomalyMap,
     detect_snapshot_anomaly,
@@ -9,7 +16,12 @@ from .snapshot_anomaly import (
 
 __all__ = [
     "REDACTED",
+    "SEM_PRODUTOR",
+    "SEM_PRODUTOR_LABEL",
     "AnomalyMap",
+    "aging_bucket_key",
+    "aging_bucket_label",
+    "build_management_report",
     "compute_diff",
     "detect_snapshot_anomaly",
     "format_snapshot_anomaly",

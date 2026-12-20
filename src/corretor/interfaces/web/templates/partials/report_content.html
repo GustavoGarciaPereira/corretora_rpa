@@ -1,0 +1,131 @@
+<div class="cards">
+  <div class="card">
+    <div class="value">{{ report.total_count }}</div>
+    <div class="label">Pendências na fila de ação</div>
+  </div>
+  <div class="card">
+    <div class="value">{{ report.total_cents|brl }}</div>
+    <div class="label">Valor em aberto</div>
+  </div>
+  <div class="card {% if report.overdue_count %}danger{% endif %}">
+    <div class="value">{{ report.overdue_count }}</div>
+    <div class="label">Vencidas</div>
+  </div>
+  <div class="card {% if report.overdue_cents %}danger{% endif %}">
+    <div class="value">{{ report.overdue_cents|brl }}</div>
+    <div class="label">Valor em atraso</div>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="aging-title">
+  <div class="panel-header">
+    <strong id="aging-title">Aging por atraso</strong>
+    <span class="muted">Pendências abertas e vencidas</span>
+  </div>
+  <div class="table-wrap table-cards">
+    <table class="data compact">
+      <caption class="sr-only">Aging por faixa de atraso</caption>
+      <thead>
+        <tr>
+          <th>Faixa</th>
+          <th>Pendências</th>
+          <th>Valor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for bucket in report.buckets %}
+        <tr>
+          <td data-label="Faixa"><div class="cell-value">{{ bucket.label }}</div></td>
+          <td data-label="Pendências"><div class="cell-value">{{ bucket.count }}</div></td>
+          <td data-label="Valor"><div class="cell-value">{{ bucket.amount_cents|brl }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="insurer-report-title">
+  <div class="panel-header">
+    <strong id="insurer-report-title">Por seguradora</strong>
+    <span class="muted">{{ report.by_insurer|length|pluralize("seguradora", "seguradoras") }}</span>
+  </div>
+  <div class="table-wrap table-cards">
+    <table class="data compact">
+      <caption class="sr-only">Pendências por seguradora</caption>
+      <thead>
+        <tr>
+          <th>Seguradora</th>
+          <th>Pendências</th>
+          <th>Vencidas</th>
+          <th>Valor em aberto</th>
+          <th>Valor em atraso</th>
+          <th>Maior atraso</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.by_insurer %}
+        <tr>
+          <td data-label="Seguradora"><div class="cell-value"><strong>{{ row.label }}</strong></div></td>
+          <td data-label="Pendências"><div class="cell-value">{{ row.total_count }}</div></td>
+          <td data-label="Vencidas"><div class="cell-value">{{ row.overdue_count }}</div></td>
+          <td data-label="Valor em aberto"><div class="cell-value">{{ row.total_cents|brl }}</div></td>
+          <td data-label="Valor em atraso"><div class="cell-value">{{ row.overdue_cents|brl }}</div></td>
+          <td data-label="Maior atraso"><div class="cell-value">{{ row.worst_overdue_days }}d</div></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row">
+          <td colspan="6" class="empty">
+            {% if is_filtered %}Nenhum resultado para estes filtros. <a href="/relatorios">Limpar filtros</a>.{% else %}Nenhuma pendência na fila de ação.{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="producer-report-title">
+  <div class="panel-header">
+    <strong id="producer-report-title">Por produtor</strong>
+    <span class="muted">{{ report.by_producer|length|pluralize("produtor", "produtores") }}</span>
+  </div>
+  <div class="table-wrap table-cards">
+    <table class="data compact">
+      <caption class="sr-only">Pendências por produtor</caption>
+      <thead>
+        <tr>
+          <th>Produtor</th>
+          <th>Pendências</th>
+          <th>Vencidas</th>
+          <th>Valor em aberto</th>
+          <th>Valor em atraso</th>
+          <th>Maior atraso</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.by_producer %}
+        <tr>
+          <td data-label="Produtor"><div class="cell-value"><strong>{{ row.label }}</strong></div></td>
+          <td data-label="Pendências"><div class="cell-value">{{ row.total_count }}</div></td>
+          <td data-label="Vencidas"><div class="cell-value">{{ row.overdue_count }}</div></td>
+          <td data-label="Valor em aberto"><div class="cell-value">{{ row.total_cents|brl }}</div></td>
+          <td data-label="Valor em atraso"><div class="cell-value">{{ row.overdue_cents|brl }}</div></td>
+          <td data-label="Maior atraso"><div class="cell-value">{{ row.worst_overdue_days }}d</div></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row">
+          <td colspan="6" class="empty">
+            {% if is_filtered %}Nenhum resultado para estes filtros. <a href="/relatorios">Limpar filtros</a>.{% else %}Nenhuma pendência na fila de ação.{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if partial %}
+{% set oob_filter_actions = true %}
+{% include "partials/report_filter_actions.html" %}
+{% endif %}

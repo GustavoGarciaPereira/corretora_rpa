@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Relatórios · {{ app_name }}{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Relatórios de gestão</h1>
+    <p class="muted">Aging de atraso e valores da fila de ação por seguradora e produtor.</p>
+  </div>
+  <div class="actions">
+    <span id="loading" class="htmx-indicator muted" role="status">Atualizando…</span>
+    <a class="btn" href="/">Voltar ao painel</a>
+  </div>
+</div>
+
+<form id="report-filters" class="filters filters-compact"
+      method="get" action="/relatorios"
+      hx-get="/relatorios"
+      hx-target="#report-content"
+      hx-swap="innerHTML"
+      hx-trigger="change from:(#report-filters select)"
+      hx-push-url="true"
+      hx-indicator="#loading"
+      hx-sync="#report-content:replace">
+  <div>
+    <label for="insurer">Seguradora</label>
+    <select id="insurer" name="insurer">
+      <option value="">Todas</option>
+      {% for insurer in insurers %}
+      <option value="{{ insurer.slug }}" {% if selected_insurer == insurer.slug %}selected{% endif %}>{{ insurer.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="producer">Produtor</label>
+    <select id="producer" name="producer">
+      <option value="">Todos</option>
+      {% for option in producer_options %}
+      <option value="{{ option.value }}" {% if selected_producer == option.value %}selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="kind">Tipo</label>
+    <select id="kind" name="kind">
+      <option value="" {% if not selected_kind %}selected{% endif %}>Todos</option>
+      {% for kind_option in kinds %}
+      <option value="{{ kind_option.value }}" {% if selected_kind == kind_option.value %}selected{% endif %}>{{ kind_option.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% set oob_filter_actions = false %}
+  {% include "partials/report_filter_actions.html" %}
+</form>
+
+<div id="report-content">
+  {% include "partials/report_content.html" %}
+</div>
+{% endblock %}

@@ -59,6 +59,10 @@ comissão.
   resumo amigável e uma ação por seguradora; os detalhes técnicos ficam em
   Coletas. As pills filtram o painel e a fila abre por padrão com pendências
   abertas.
+- **Relatórios de gestão** (`/relatorios`): aging por faixa de atraso
+  (a vencer, vence hoje, 1–7, 8–30, 31–60, acima de 60 dias), valor em aberto e
+  em atraso, totais por seguradora e por produtor, filtros por seguradora,
+  produtor e tipo, e exportação CSV (`/export-relatorio.csv`).
 - **Resumo operacional** (`/digest` e `/digest.txt`): digest interno com
   situação do scheduler, alertas de coleta/sessão/banco e contagem de
   pendências por seguradora; o `.txt` é próprio para copiar no chat/relatório
