@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from corretor.domain.errors import NotFoundError
 from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
+from corretor.infrastructure.logging import configure_logging as _configure_structured_logging
+from corretor.infrastructure.logging import request_id_var
 
 from .access import (
     HOST_NOT_ALLOWED_DETAIL,
@@ -55,16 +59,17 @@ _SECURITY_HEADERS = {
 }
 
 
-def configure_logging(level: str) -> None:
-    logging.basicConfig(
-        level=getattr(logging, level.upper(), logging.INFO),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+REQUEST_ID_HEADER = "X-Request-ID"
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+def configure_logging(level: str, log_format: str = "json") -> None:
+    _configure_structured_logging(level, log_format)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
     if settings.environment == "development":
         logger.warning(
             "ENVIRONMENT=development: /docs, /redoc e /openapi.json habilitados; "
@@ -145,18 +150,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def log_request_duration(request: Request, call_next):
+        incoming = request.headers.get(REQUEST_ID_HEADER, "").strip()
+        request_id = incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex
+        token = request_id_var.set(request_id)
         started = time.perf_counter()
-        response = await call_next(request)
-        if not request.url.path.startswith("/static/"):
-            duration_ms = (time.perf_counter() - started) * 1000
-            logger.info(
-                "%s %s -> %s em %.0f ms",
-                request.method,
-                request.url.path,
-                response.status_code,
-                duration_ms,
-            )
-        return response
+        try:
+            try:
+                response = await call_next(request)
+            except Exception:
+                logger.exception("erro não tratado em %s %s", request.method, request.url.path)
+                raise
+            response.headers.setdefault(REQUEST_ID_HEADER, request_id)
+            if not request.url.path.startswith("/static/"):
+                duration_ms = round((time.perf_counter() - started) * 1000, 1)
+                logger.info(
+                    "%s %s -> %s em %.0f ms",
+                    request.method,
+                    request.url.path,
+                    response.status_code,
+                    duration_ms,
+                    extra={
+                        "request_id": request_id,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "status": response.status_code,
+                        "duration_ms": duration_ms,
+                    },
+                )
+            return response
+        finally:
+            request_id_var.reset(token)
 
     @app.middleware("http")
     async def local_only_panel(request: Request, call_next):

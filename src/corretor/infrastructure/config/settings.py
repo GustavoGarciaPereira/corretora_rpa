@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     panel_local_only: bool = True
     panel_allowed_hosts: str = "localhost,127.0.0.1,[::1]"
     log_level: str = "INFO"
+    log_format: str = "json"  # json | text
 
     database_url: str = f"sqlite:///{BASE_DIR / 'data' / 'corretor.db'}"
     evidence_dir: Path = BASE_DIR / "data" / "evidence"

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import getpass
-import logging
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -16,14 +15,12 @@ from corretor.infrastructure.credentials import (
     resolve_bradesco_credentials,
     store_bradesco_credentials,
 )
+from corretor.infrastructure.logging import configure_logging
 from corretor.infrastructure.scheduling import daily_collection_trigger
 
 
-def _configure_logging(level: str) -> None:
-    logging.basicConfig(
-        level=getattr(logging, level.upper(), logging.INFO),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+def _configure_logging(level: str, log_format: str = "json") -> None:
+    configure_logging(level, log_format)
 
 
 def _print_outcomes(outcomes) -> bool:
@@ -121,7 +118,7 @@ def _credentials(settings: Settings, action: str, portal: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()
-    _configure_logging(args.log_level or settings.log_level)
+    _configure_logging(args.log_level or settings.log_level, settings.log_format)
     container = Container(settings)
 
     if args.command == "init-db":

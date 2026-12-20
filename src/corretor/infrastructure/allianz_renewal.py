@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -16,6 +15,7 @@ from .config import Settings
 from .credentials import credentials_available_allianz
 from .file_security import ensure_private_dir, write_private_atomic
 from .renewal import LOGIN_FAILURE_STATUSES, RenewalStatus, pid_alive, terminate_worker
+from .subprocess_env import ALLIANZ_CREDENTIAL_KEYS, build_subprocess_env
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -331,10 +331,15 @@ class AllianzRenewalManager:
                 ),
             ]
             try:
+                credential_keys = (
+                    ALLIANZ_CREDENTIAL_KEYS
+                    if auto and self.settings.allianz_credential_source == "env"
+                    else ()
+                )
                 self._process = subprocess.Popen(
                     command,
                     cwd=str(PROJECT_ROOT),
-                    env=os.environ.copy(),
+                    env=build_subprocess_env(credential_keys=credential_keys),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,

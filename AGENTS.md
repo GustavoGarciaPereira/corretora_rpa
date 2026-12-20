@@ -114,6 +114,12 @@ define **como** implementar com segurança.
 - Auditoria: `pendency_events` guarda `actor`, `changes` (JSON de diff), nota
   e status; `collection_runs` guarda `origin` (`cli`/`web`/`scheduler`/
   `system`). O ator padrão vem de `OPERATOR_NAME`. Nunca logar payload bruto.
+- Logs estruturados (`corretor.infrastructure.logging`): `LOG_FORMAT=json` por
+  padrão com `request_id` (contextvar/middleware HTTP, header `X-Request-ID`),
+  método/path/status/duração; `LOG_FORMAT=text` para leitura humana. Formatter
+  não inclui extras arbitrários (evita vazar segredos). Subprocessos de
+  renovação usam `build_subprocess_env` com allowlist de ambiente; só passam
+  credenciais do portal quando `auto` e `*_CREDENTIAL_SOURCE=env`.
 - Não contornar autenticação. Se o portal exigir MFA/captcha, a execução vira
   `AGUARDANDO_INTERVENCAO` e um humano conclui o login.
 - A coleta é **read-only**. Nenhum adapter pode clicar em pagar/emitir.
@@ -672,7 +678,7 @@ Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `DATA_RETENTION_DAYS` (padrão 365),
 `CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730), `OPERATOR_NAME`,
 `BACKUP_DIR`, `BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`,
-`BRADESCO_STATE_PATH`,
+`LOG_FORMAT` (`json`|`text`), `BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,

@@ -325,8 +325,8 @@ padrão 900s), `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
 para eventos/execuções), `CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730 para
 pendências fechadas inativas), `OPERATOR_NAME` (ator padrão da auditoria),
 `BACKUP_DIR` (padrão `data/backups`), `BACKUP_RETENTION_DAYS` (padrão 30),
-`LOG_LEVEL`,
-`SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
+`LOG_LEVEL`, `LOG_FORMAT` (`json` padrão com request-id; `text` para leitura
+humana), `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,
 `BRADESCO_MODE`, `BRADESCO_API_BASE_URL`, `BRADESCO_API_TOKEN_URL`,
@@ -355,6 +355,11 @@ pendências fechadas inativas), `OPERATOR_NAME` (ator padrão da auditoria),
   capturados depois de credenciais digitadas. O expurgo roda no startup, após
   cada coleta e no `purge-evidence`, mesmo com o scheduler desligado. Quando
   um CPF chegar à UI, use o filtro `mask_cpf` (`123.***.***-01`).
+- **Logs estruturados:** em `LOG_FORMAT=json` (padrão) cada linha é JSON com
+  timestamp, nível, logger, mensagem, `request_id` e campos de requisição;
+  `X-Request-ID` é aceito quando seguro (8–64 chars `[A-Za-z0-9._-]`) ou gerado
+  e devolvido no header. Workers de renovação recebem apenas allowlist de env
+  (`PATH`/`DISPLAY`/`DBUS` etc. e credenciais só quando a fonte é `env`).
 - `.env`, banco, evidências, sessões e screenshots são gravados com permissão
   privada (`0600`/`0700`), com `umask 077` no app e nos scripts; o startup
   avisa se encontrar permissões abertas. `.env` não aceita chaves

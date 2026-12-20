@@ -17,6 +17,7 @@ from corretor.application.logic import redact_urls
 from .config import Settings
 from .credentials import credentials_available
 from .file_security import ensure_private_dir, write_private_atomic
+from .subprocess_env import BRADESCO_CREDENTIAL_KEYS, build_subprocess_env
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LOGIN_FAILURE_STATUSES = frozenset({"error", "captcha", "credentials"})
@@ -417,10 +418,15 @@ class SessionRenewalManager:
                 ),
             ]
             try:
+                credential_keys = (
+                    BRADESCO_CREDENTIAL_KEYS
+                    if auto and self.settings.bradesco_credential_source == "env"
+                    else ()
+                )
                 self._process = subprocess.Popen(
                     command,
                     cwd=str(PROJECT_ROOT),
-                    env=os.environ.copy(),
+                    env=build_subprocess_env(credential_keys=credential_keys),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,

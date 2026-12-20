@@ -184,6 +184,12 @@ display real do operador (`DISPLAY=:0 uv run python tools/renew_*.py ...`) ou
 exponha o Xvfb via noVNC; `BRADESCO_AUTO_LOGIN_HEADLESS=true` e
 `ALLIANZ_AUTO_LOGIN_HEADLESS=true` são os padrões para servidor.
 
+Os logs do serviço saem em JSON estruturado com `request_id` quando
+`LOG_FORMAT=json` (padrão), incluindo método, rota, status e duração;
+`journalctl --user -u corretor-panel -f` mostra os registros. Use
+`LOG_FORMAT=text` apenas para leitura humana/local. Workers de renovação
+recebem allowlist de ambiente (sem herdar segredos não usados).
+
 O scheduler embutido só roda com `ENABLE_SCHEDULER=true` **e** com pelo menos
 um plugin `ready` cadastrado no banco. O contrário aparece em `/health`
 (`warnings`, `scheduler`, `plugins`) e em `/plugins`. Use
