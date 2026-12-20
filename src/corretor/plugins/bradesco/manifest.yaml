@@ -5,7 +5,7 @@ description: Parcelas em atraso consolidadas via Consulta Expressa (janela de 90
 mode: python
 status: ready
 capabilities:
-  - read_only
+- read_only
 requires_session: true
 session:
   state_path: data/sessions/bradesco.json
@@ -13,24 +13,67 @@ session:
   renewal_script: renew_bradesco.py
   auto_login_script: auto_login_bradesco.py
   worker_markers:
-    - auto_login_bradesco.py
-    - renew_bradesco.py
+  - auto_login_bradesco.py
+  - renew_bradesco.py
   credential_provider: bradesco
   credential_source: keyring
   credential_env_keys:
-    - BRADESCO_LOGIN
-    - BRADESCO_LOGIN_USER
-    - BRADESCO_LOGIN_PASSWORD
+  - BRADESCO_LOGIN
+  - BRADESCO_LOGIN_USER
+  - BRADESCO_LOGIN_PASSWORD
   keyring_service: corretor-rpa
   keyring_username: bradesco-login
   auto_login_enabled: true
   auto_login_timeout_s: 120
   auto_login_manual_fallback_s: 0
   auto_login_cooldown_s: 300
-  manual_command: >-
-    uv run python tools/discover_portal.py --slug bradesco
-    --state data/sessions/bradesco.json --pause
-  manual_hint: >-
-    Faça o login manual, navegue até AUTO/Propostas Pendentes e clique em
-    Resume no Playwright Inspector. Depois copie o novo state.json para o
-    caminho acima.
+  manual_command: uv run python tools/discover_portal.py --slug bradesco --state data/sessions/bradesco.json
+    --pause
+  manual_hint: Faça o login manual, navegue até AUTO/Propostas Pendentes e clique
+    em Resume no Playwright Inspector. Depois copie o novo state.json para o caminho
+    acima.
+  credential_two_step: true
+config:
+  bradesco_state_path: data/sessions/bradesco.json
+  bradesco_login_url: https://wwwn.bradescoseguros.com.br/pnegocios2/wps/portal/portaldenegociosnovo/
+  bradesco_auto_login_enabled: true
+  bradesco_credential_source: keyring
+  bradesco_keyring_service: corretor-rpa
+  bradesco_keyring_username: bradesco-login
+  bradesco_login: ''
+  bradesco_login_user: ''
+  bradesco_login_password: null
+  bradesco_auto_login_headless: true
+  bradesco_auto_login_timeout_s: 120
+  bradesco_auto_login_manual_fallback_s: 0
+  bradesco_auto_login_cooldown_s: 300
+  bradesco_endpoint: https://wwwn.bradescoseguros.com.br/pnegocios/wps/PA_BSPN-DBoardAuto-PU/api/parcelas/v1/list
+  bradesco_proposals_endpoint: https://wwwn.bradescoseguros.com.br/pnegocios/wps/PA_BSPN-DBoardAuto-PU/api/propostas/pendentes/v1/view
+  bradesco_consulta_expressa_url: https://wwwn.bradescoseguros.com.br/pnegocios/wps/myportal/portalnegocios/arealogada/auto/servicos/consulta-expressa
+  bradesco_collect_parcelas: true
+  bradesco_collect_proposals: false
+  bradesco_prestacoes_days: 90
+  bradesco_prestacoes_max_pages: 500
+  bradesco_headless: true
+  bradesco_timeout_ms: 60000
+  bradesco_mode: auto
+  bradesco_api_base_url: https://sauto.bradescoseguros.com.br/V2/WSBL-GerenciaCarteiraCsp/service
+  bradesco_api_token_url: https://sauto.bradescoseguros.com.br/V2/Auth
+  bradesco_api_client_id: ''
+  bradesco_api_client_secret: null
+  bradesco_api_secret_source: env
+  bradesco_api_keyring_service: corretor-rpa
+  bradesco_api_keyring_username: bradesco-api
+  bradesco_api_cnpj_provedor: ''
+  bradesco_api_cpf_cnpj_corretor: ''
+  bradesco_api_scope: web
+  bradesco_api_feature_toggle: '0'
+  bradesco_api_token_extra: ''
+  bradesco_api_cert_path: ''
+  bradesco_api_key_path: ''
+  bradesco_api_ca_bundle: ''
+  bradesco_api_verify_tls: true
+  bradesco_api_timeout_ms: 60000
+secret_config:
+- bradesco_login_password
+- bradesco_api_client_secret

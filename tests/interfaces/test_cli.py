@@ -67,6 +67,15 @@ def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
     assert "1 evidência(s) removida(s)" in capsys.readouterr().out
 
 
+def test_cli_credentials_portal_desconhecido(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+
+    assert main(["credentials", "status", "inexistente"]) == 2
+    assert "portal não suportado" in capsys.readouterr().out
+
+
 def test_cli_purge_data_executa_comando(monkeypatch, tmp_path, capsys) -> None:
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))

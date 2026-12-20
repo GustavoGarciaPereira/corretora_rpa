@@ -38,6 +38,11 @@ def _write_plugin(root: Path, slug: str, *, state_path: str) -> None:
                 "  keyring_username: porto-login",
                 "  manual_command: uv run python -m porto --login",
                 "  manual_hint: Abra o portal da Porto e faça o login.",
+                "config:",
+                "  porto_timeout_ms: 1234",
+                "  porto_state_path: data/sessions/porto.json",
+                "secret_config:",
+                "  - porto_password",
             ]
         ),
         encoding="utf-8",
@@ -68,6 +73,8 @@ def test_plugin_novo_declara_sessao_sem_hardcode_no_nucleo(tmp_path, monkeypatch
     monkeypatch.setenv("PORTO_AUTO_LOGIN_ENABLED", "true")
     monkeypatch.setenv("PORTO_AUTO_LOGIN_TIMEOUT_S", "45")
     monkeypatch.setenv("PORTO_AUTO_LOGIN_COOLDOWN_S", "90")
+    monkeypatch.setenv("PORTO_TIMEOUT_MS", "4444")
+    monkeypatch.setenv("PORTO_PASSWORD", "segredo-porto")
 
     settings = Settings(
         _env_file=None,
@@ -89,6 +96,13 @@ def test_plugin_novo_declara_sessao_sem_hardcode_no_nucleo(tmp_path, monkeypatch
     assert profile.worker_markers == ("auto_login_porto.py", "renew_porto.py")
     assert profile.manual_command == "uv run python -m porto --login"
     assert profile.manual_hint == "Abra o portal da Porto e faça o login."
+
+    from corretor.infrastructure.plugin_config import build_plugin_context
+
+    plugin_context = build_plugin_context(settings, [manifest]).settings
+    assert plugin_context["porto_timeout_ms"] == 4444
+    assert plugin_context["porto_state_path"] == str(state)
+    assert plugin_context["porto_password"].get_secret_value() == "segredo-porto"
 
     manager = container.renewals["porto"]
     assert manager.state_path == state

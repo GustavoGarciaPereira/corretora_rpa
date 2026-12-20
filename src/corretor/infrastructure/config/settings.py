@@ -3,7 +3,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator
+import yaml
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,12 +17,64 @@ def _default_base_dir() -> Path:
 
 BASE_DIR = Path(os.environ.get("CORRETOR_HOME", _default_base_dir())).expanduser().resolve()
 
+SESSION_OVERRIDE_ATTRS = (
+    "state_path",
+    "login_url",
+    "auto_login_enabled",
+    "credential_source",
+    "keyring_service",
+    "keyring_username",
+    "auto_login_timeout_s",
+    "auto_login_manual_fallback_s",
+    "auto_login_cooldown_s",
+)
+
+
+def _plugin_roots(plugin_paths: str) -> list[Path]:
+    roots = [Path(__file__).resolve().parents[2] / "plugins"]
+    if plugin_paths.strip():
+        roots.extend(
+            Path(part).expanduser() for part in plugin_paths.split(os.pathsep) if part.strip()
+        )
+    return roots
+
+
+def allowed_plugin_keys(plugin_paths: str = "") -> set[str]:
+    """Chaves de configuração declaradas pelos manifests dos plugins."""
+    allowed: set[str] = set()
+    for root in _plugin_roots(plugin_paths):
+        if not root.exists():
+            continue
+        for child in root.iterdir():
+            if not child.is_dir() or child.name.startswith("_"):
+                continue
+            manifest_path = child / "manifest.yaml"
+            if not manifest_path.is_file():
+                continue
+            try:
+                data = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+            except (OSError, yaml.YAMLError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            config = data.get("config") or {}
+            if isinstance(config, dict):
+                allowed.update(str(key) for key in config)
+            slug = str(data.get("slug") or "").strip()
+            if slug and data.get("session"):
+                prefix = slug.replace("-", "_")
+                allowed.update(f"{prefix}_{attr}" for attr in SESSION_OVERRIDE_ATTRS)
+                allowed.update(
+                    f"{prefix}_login", f"{prefix}_login_user", f"{prefix}_login_password"
+                )
+    return allowed
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
-        extra="forbid",
+        extra="allow",
     )
 
     app_name: str = "Corretor RPA"
@@ -56,84 +109,9 @@ class Settings(BaseSettings):
     backup_dir: Path | None = None
     backup_retention_days: int = Field(default=30, ge=1)
 
-    bradesco_state_path: Path = BASE_DIR / "data" / "sessions" / "bradesco.json"
-    bradesco_login_url: str = (
-        "https://wwwn.bradescoseguros.com.br/pnegocios2/wps/portal/portaldenegociosnovo/"
-    )
     session_renewal_enabled: bool = True
     session_renewal_timeout_s: int = 600
     session_renewal_local_only: bool = True
-
-    bradesco_auto_login_enabled: bool = True
-    bradesco_credential_source: str = "keyring"  # keyring | env
-    bradesco_keyring_service: str = "corretor-rpa"
-    bradesco_keyring_username: str = "bradesco-login"
-    bradesco_login: str = ""
-    bradesco_login_user: str = ""
-    bradesco_login_password: SecretStr | None = None
-    bradesco_auto_login_headless: bool = True
-    bradesco_auto_login_timeout_s: int = 120
-    bradesco_auto_login_manual_fallback_s: int = 0
-    bradesco_auto_login_cooldown_s: int = 300
-    bradesco_endpoint: str = (
-        "https://wwwn.bradescoseguros.com.br/pnegocios/wps/"
-        "PA_BSPN-DBoardAuto-PU/api/parcelas/v1/list"
-    )
-    bradesco_proposals_endpoint: str = (
-        "https://wwwn.bradescoseguros.com.br/pnegocios/wps/"
-        "PA_BSPN-DBoardAuto-PU/api/propostas/pendentes/v1/view"
-    )
-    bradesco_consulta_expressa_url: str = (
-        "https://wwwn.bradescoseguros.com.br/pnegocios/wps/myportal/"
-        "portalnegocios/arealogada/auto/servicos/consulta-expressa"
-    )
-    bradesco_collect_parcelas: bool = True
-    bradesco_collect_proposals: bool = False
-    bradesco_prestacoes_days: int = Field(default=90, ge=1, le=3650)
-    bradesco_prestacoes_max_pages: int = Field(default=500, ge=1, le=5000)
-    bradesco_headless: bool = True
-    bradesco_timeout_ms: int = 60_000
-
-    # API oficial (OAuth2 client credentials + mTLS opcional)
-    bradesco_mode: str = "auto"  # auto | api | html
-    bradesco_api_base_url: str = (
-        "https://sauto.bradescoseguros.com.br/V2/WSBL-GerenciaCarteiraCsp/service"
-    )
-    bradesco_api_token_url: str = "https://sauto.bradescoseguros.com.br/V2/Auth"
-    bradesco_api_client_id: str = ""
-    bradesco_api_client_secret: SecretStr | None = None
-    bradesco_api_secret_source: str = "env"  # env | keyring
-    bradesco_api_keyring_service: str = "corretor-rpa"
-    bradesco_api_keyring_username: str = "bradesco-api"
-    bradesco_api_cnpj_provedor: str = ""
-    bradesco_api_cpf_cnpj_corretor: str = ""
-    bradesco_api_scope: str = "web"
-    bradesco_api_feature_toggle: str = "0"
-    bradesco_api_token_extra: str = ""
-    bradesco_api_cert_path: Path | None = None
-    bradesco_api_key_path: Path | None = None
-    bradesco_api_ca_bundle: Path | None = None
-    bradesco_api_verify_tls: bool = True
-    bradesco_api_timeout_ms: int = 60_000
-
-    allianz_state_path: Path = BASE_DIR / "data" / "sessions" / "allianz.json"
-    allianz_legacy_url: str = "https://www.allianznet.com.br/drbl13/avencer/control.do"
-    allianz_export_url: str = "https://www.allianznet.com.br/drbl13/GerarArquivoServlet"
-    allianz_headless: bool = False
-    allianz_timeout_ms: int = 60_000
-    allianz_max_pages: int = Field(default=50, ge=1, le=500)
-
-    allianz_login_url: str = "https://www.allianznet.com.br/ngx-azb-epac/public/home"
-    allianz_credential_source: str = "keyring"  # keyring | env
-    allianz_keyring_service: str = "corretor-rpa"
-    allianz_keyring_username: str = "allianz-login"
-    allianz_login: str = ""
-    allianz_login_password: SecretStr | None = None
-    allianz_auto_login_enabled: bool = False
-    allianz_auto_login_headless: bool = True
-    allianz_auto_login_timeout_s: int = 120
-    allianz_auto_login_manual_fallback_s: int = 0
-    allianz_auto_login_cooldown_s: int = 300
 
     @field_validator("environment", mode="before")
     @classmethod
@@ -143,6 +121,20 @@ class Settings(BaseSettings):
         if value not in {"development", "production"}:
             raise ValueError("ENVIRONMENT deve ser 'development' ou 'production'")
         return value
+
+    @model_validator(mode="after")
+    def _validate_plugin_extras(self):
+        extras = self.model_extra or {}
+        if not extras:
+            return self
+        allowed = allowed_plugin_keys(self.plugin_paths)
+        unknown = sorted(key for key in extras if key not in allowed)
+        if unknown:
+            raise ValueError(
+                "chaves de configuração desconhecidas (declare no manifest do plugin): "
+                + ", ".join(unknown)
+            )
+        return self
 
     @property
     def backup_directory(self) -> Path:
@@ -164,57 +156,11 @@ class Settings(BaseSettings):
             Path(part).expanduser() for part in self.plugin_paths.split(os.pathsep) if part.strip()
         ]
 
-    @property
-    def bradesco_context(self) -> dict[str, object]:
-        return {
-            "bradesco_state_path": str(self.bradesco_state_path),
-            "bradesco_endpoint": self.bradesco_endpoint,
-            "bradesco_proposals_endpoint": self.bradesco_proposals_endpoint,
-            "bradesco_consulta_expressa_url": self.bradesco_consulta_expressa_url,
-            "bradesco_collect_parcelas": self.bradesco_collect_parcelas,
-            "bradesco_collect_proposals": self.bradesco_collect_proposals,
-            "bradesco_prestacoes_days": self.bradesco_prestacoes_days,
-            "bradesco_prestacoes_max_pages": self.bradesco_prestacoes_max_pages,
-            "bradesco_headless": self.bradesco_headless,
-            "bradesco_timeout_ms": self.bradesco_timeout_ms,
-            "bradesco_mode": self.bradesco_mode,
-            "bradesco_api_base_url": self.bradesco_api_base_url,
-            "bradesco_api_token_url": self.bradesco_api_token_url,
-            "bradesco_api_client_id": self.bradesco_api_client_id,
-            "bradesco_api_client_secret": self.bradesco_api_client_secret,
-            "bradesco_api_secret_source": self.bradesco_api_secret_source,
-            "bradesco_api_keyring_service": self.bradesco_api_keyring_service,
-            "bradesco_api_keyring_username": self.bradesco_api_keyring_username,
-            "bradesco_api_cnpj_provedor": self.bradesco_api_cnpj_provedor,
-            "bradesco_api_cpf_cnpj_corretor": self.bradesco_api_cpf_cnpj_corretor,
-            "bradesco_api_scope": self.bradesco_api_scope,
-            "bradesco_api_feature_toggle": self.bradesco_api_feature_toggle,
-            "bradesco_api_token_extra": self.bradesco_api_token_extra,
-            "bradesco_api_cert_path": (
-                str(self.bradesco_api_cert_path) if self.bradesco_api_cert_path else ""
-            ),
-            "bradesco_api_key_path": (
-                str(self.bradesco_api_key_path) if self.bradesco_api_key_path else ""
-            ),
-            "bradesco_api_ca_bundle": (
-                str(self.bradesco_api_ca_bundle) if self.bradesco_api_ca_bundle else ""
-            ),
-            "bradesco_api_verify_tls": self.bradesco_api_verify_tls,
-            "bradesco_api_timeout_ms": self.bradesco_api_timeout_ms,
-        }
-
-    @property
-    def allianz_context(self) -> dict[str, object]:
-        return {
-            "allianz_state_path": str(self.allianz_state_path),
-            "allianz_legacy_url": self.allianz_legacy_url,
-            "allianz_export_url": self.allianz_export_url,
-            "allianz_headless": self.allianz_headless,
-            "allianz_timeout_ms": self.allianz_timeout_ms,
-            "allianz_max_pages": self.allianz_max_pages,
-        }
-
-    @property
-    def plugin_context(self) -> dict[str, object]:
-        """Contexto compartilhado por todos os plugins embutidos."""
-        return {**self.bradesco_context, **self.allianz_context}
+    def plugin_value(self, key: str, default: object = None) -> object:
+        """Lê uma chave de plugin do extra, ambiente ou default declarado."""
+        if key in self.__pydantic_extra__:
+            return self.__pydantic_extra__[key]
+        env_key = key.upper()
+        if env_key in os.environ:
+            return os.environ[env_key]
+        return default

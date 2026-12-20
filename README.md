@@ -152,6 +152,11 @@ pasta e `__init__.py` reexportando os nomes públicos.
    credenciais, source `keyring`/`env`, chaves de ambiente, textos do comando
    manual e `auto_login_enabled`/timeouts/cooldown). O gerenciador de renovação
    genérico usa esse bloco e aceita override por variáveis `SLUG_*`/settings.
+   As chaves de configuração do adapter entram no bloco `config` do manifest
+   (com `secret_config` para valores sensíveis); o `Settings` do núcleo só
+   contém opções globais e rejeita chaves que não estejam declaradas nos
+   manifests. Credenciais no keyring são genéricas (`corretor credentials set
+   <slug>`).
 3. Implemente `create_adapter(manifest, context)` retornando um objeto com
    `fetch_pending() -> list[RawInstallment]`.
 4. Garanta que a coleta devolva um **snapshot completo** e levante

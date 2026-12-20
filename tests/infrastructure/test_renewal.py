@@ -201,7 +201,7 @@ def test_cooldown_expira(tmp_path, monkeypatch) -> None:
         manager,
         "error",
         finished_at=datetime.now(UTC)
-        - timedelta(seconds=manager.settings.bradesco_auto_login_cooldown_s + 1),
+        - timedelta(seconds=manager.profile.auto_login_cooldown_s + 1),
     )
     spawned: list[FakeProcess] = []
     monkeypatch.setattr(renewal_module.subprocess, "Popen", _fake_popen(spawned))

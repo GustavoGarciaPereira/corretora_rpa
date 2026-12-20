@@ -363,6 +363,7 @@ requires_session: false
 #   auto_login_script: auto_login_<slug>.py
 #   worker_markers: [auto_login_<slug>.py, renew_<slug>.py]
 #   credential_provider: generic   # bradesco | allianz | generic
+#   credential_two_step: false
 #   credential_source: keyring    # keyring | env
 #   credential_env_keys: [<SLUG>_LOGIN, <SLUG>_PASSWORD]
 #   keyring_service: corretor-rpa
@@ -373,6 +374,9 @@ requires_session: false
 #   auto_login_cooldown_s: 300
 #   manual_command: ...
 #   manual_hint: ...
+# config:
+#   <slug>_timeout_ms: 60000
+# secret_config: [<slug>_password]
 ```
 
 `plugin.py`:
@@ -400,11 +404,15 @@ def create_adapter(manifest: AdapterManifest, context: PluginContext) -> DemoAda
 - Sessão/renovação é declarativa no `manifest.yaml`: o núcleo cria os
   gerenciadores de renovação de forma genérica (`session_factory.py`), expõe
   caminho de estado/comando/dica em `/sessions` e `/plugins` sem hardcode de
-  slug. Overrides de ambiente: atributos `Settings` com prefixo do slug
-  (`<slug>_state_path`, `<slug>_login_url`, `<slug>_auto_login_enabled` etc.)
-  ou variáveis `SLUG_STATE_PATH`, `SLUG_LOGIN_URL`, `SLUG_AUTO_LOGIN_ENABLED`
-  etc. Credenciais usam `credential_provider` (`bradesco`, `allianz` ou
-  `generic` para keyring/env via `credential_env_keys`).
+  slug. Overrides de ambiente: variáveis `SLUG_STATE_PATH`, `SLUG_LOGIN_URL`,
+  `SLUG_AUTO_LOGIN_ENABLED` etc. ou chaves extras no `.env`/Settings.
+  Credenciais usam `credential_provider` (`bradesco`, `allianz` ou `generic`
+  para keyring/env via `credential_env_keys`); o CLI `corretor credentials
+  <ação> <slug>` descobre o portal pelo manifest.
+- Configuração de adapter também é declarativa: cada manifest pode declarar
+  `config:` (defaults tipados) e `secret_config:` (chaves viram `SecretStr` no
+  `PluginContext`). `Settings` contém só opções do núcleo e rejeita chaves
+  desconhecidas que não estejam declaradas nos manifests dos plugins.
 - Receita declarativa (`mode: recipe`) entra na Etapa 3; o loader já reserva o
   campo.
 

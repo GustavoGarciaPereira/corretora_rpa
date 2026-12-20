@@ -5,13 +5,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
-import corretor.plugins
 from corretor.domain.entities import AdapterManifest, SessionConfig
 
 from .config import BASE_DIR, Settings
 from .credentials import credentials_available, credentials_available_allianz
+from .plugin_config import manifest_for_slug, resolve_plugin_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +24,7 @@ class RenewalProfile:
     manual_command: str
     manual_hint: str
     credential_provider: str
+    credential_two_step: bool
     credential_source: str
     credential_env_keys: tuple[str, ...]
     keyring_service: str
@@ -69,15 +68,9 @@ def resolve_renewal_profile(settings: Settings, manifest: AdapterManifest) -> Re
     prefix = manifest.slug.replace("-", "_")
 
     def pick(attr: str, default: object) -> object:
-        setting_name = f"{prefix}_{attr}"
-        if hasattr(settings, setting_name):
-            value = getattr(settings, setting_name)
-            if value is not None:
-                return value
-        env_name = f"{prefix.upper()}_{attr.upper()}"
-        if env_name in os.environ:
-            return os.environ[env_name]
-        return default
+        key = f"{prefix}_{attr}"
+        value = resolve_plugin_value(settings, manifest, key, default)
+        return default if value is None else value
 
     state_path = _resolve_state_path(
         pick("state_path", session.state_path),
@@ -94,6 +87,7 @@ def resolve_renewal_profile(settings: Settings, manifest: AdapterManifest) -> Re
         manual_command=session.manual_command,
         manual_hint=session.manual_hint,
         credential_provider=session.credential_provider,
+        credential_two_step=session.credential_two_step,
         credential_source=str(pick("credential_source", session.credential_source)),
         credential_env_keys=session.credential_env_keys,
         keyring_service=str(pick("keyring_service", session.keyring_service)),
@@ -134,9 +128,9 @@ def credentials_available_for_profile(profile: RenewalProfile, settings: Setting
 
 
 def default_profile_for_slug(settings: Settings, slug: str) -> RenewalProfile:
-    path = Path(corretor.plugins.__file__).resolve().parent / slug / "manifest.yaml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    manifest = AdapterManifest(**data)
+    manifest = manifest_for_slug(settings, slug)
+    if manifest is None or manifest.session is None:
+        raise ValueError(f"plugin sem sessão declarada: {slug}")
     return resolve_renewal_profile(settings, manifest)
 
 

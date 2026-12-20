@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .session_config import SessionConfig
 
@@ -17,6 +17,8 @@ class AdapterManifest:
     capabilities: tuple[str, ...] = ("read_only",)
     requires_session: bool = False
     session: SessionConfig | None = None
+    config: dict[str, object] = field(default_factory=dict)
+    secret_config: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[a-z][a-z0-9-]*", self.slug):
@@ -33,6 +35,11 @@ class AdapterManifest:
             object.__setattr__(self, "capabilities", tuple(self.capabilities))
         if "read_only" not in self.capabilities:
             raise ValueError("todo adapter deve declarar a capability 'read_only'")
+        if not isinstance(self.config, dict):
+            raise ValueError("config deve ser um mapa")
+        object.__setattr__(self, "config", dict(self.config))
+        if not isinstance(self.secret_config, tuple):
+            object.__setattr__(self, "secret_config", tuple(self.secret_config or ()))
         if isinstance(self.session, dict):
             session_data = dict(self.session)
             for key in ("worker_markers", "credential_env_keys"):

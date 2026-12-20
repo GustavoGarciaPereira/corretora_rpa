@@ -13,6 +13,7 @@ class SessionConfig:
     manual_command: str = ""
     manual_hint: str = ""
     credential_provider: str = "generic"
+    credential_two_step: bool = False
     credential_source: str = "keyring"
     credential_env_keys: tuple[str, ...] = ()
     keyring_service: str = "corretor-rpa"

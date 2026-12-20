@@ -11,12 +11,14 @@ from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.credentials import (
     CredentialsError,
-    clear_bradesco_credentials,
-    resolve_bradesco_credentials,
-    store_bradesco_credentials,
+    clear_credentials_for_profile,
+    resolve_credentials_for_profile,
+    store_credentials_for_profile,
 )
 from corretor.infrastructure.logging import configure_logging
+from corretor.infrastructure.plugin_config import manifest_for_slug
 from corretor.infrastructure.scheduling import daily_collection_trigger
+from corretor.infrastructure.session_factory import resolve_renewal_profile
 
 
 def _configure_logging(level: str, log_format: str = "json") -> None:
@@ -76,37 +78,43 @@ def build_parser() -> argparse.ArgumentParser:
 
     credentials = sub.add_parser("credentials", help="gerencia credenciais no cofre/keyring")
     credentials.add_argument("action", choices=["set", "status", "clear"])
-    credentials.add_argument("portal", choices=["bradesco"])
+    credentials.add_argument("portal")
     return parser
 
 
 def _credentials(settings: Settings, action: str, portal: str) -> int:
-    if portal != "bradesco":
+    manifest = manifest_for_slug(settings, portal)
+    if manifest is None or manifest.session is None:
         print("portal não suportado")
         return 2
+    profile = resolve_renewal_profile(settings, manifest)
     try:
         if action == "set":
-            if settings.bradesco_credential_source != "keyring":
+            if profile.credential_source != "keyring":
                 print(
-                    "aviso: BRADESCO_CREDENTIAL_SOURCE não é 'keyring'; "
+                    f"aviso: a fonte de credenciais de {portal} não é 'keyring'; "
                     "o login automático usará as variáveis de ambiente."
                 )
-            login = input("CNPJ/login da corretora (primeira página): ").strip()
-            user = input("CPF do usuário (segunda página; Enter para usar o CNPJ): ").strip()
+            if profile.credential_two_step:
+                login = input("CNPJ/login da corretora (primeira página): ").strip()
+                user = input("CPF do usuário (segunda página; Enter para usar o CNPJ): ").strip()
+            else:
+                login = input("Usuário/login do portal: ").strip()
+                user = login
             password = getpass.getpass("Senha do portal: ")
             confirmation = getpass.getpass("Confirme a senha: ")
             if password != confirmation:
-                print("as senhas não conferem")
-                return 1
-            store_bradesco_credentials(settings, login, user or login, password)
+                print("senhas não conferem")
+                return 2
+            store_credentials_for_profile(settings, profile, login, user or login, password)
             print("credenciais salvas no keyring")
             return 0
         if action == "status":
-            resolve_bradesco_credentials(settings)
+            resolve_credentials_for_profile(settings, profile)
             print("credenciais configuradas")
             return 0
         if action == "clear":
-            clear_bradesco_credentials(settings)
+            clear_credentials_for_profile(settings, profile)
             print("credenciais removidas")
             return 0
     except CredentialsError as exc:

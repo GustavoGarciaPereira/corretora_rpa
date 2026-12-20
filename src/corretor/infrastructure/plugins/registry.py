@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -22,12 +23,19 @@ class PluginRegistry:
         self,
         plugin_dirs: list[Path],
         context: PluginContext | None = None,
+        context_factory: Callable[[AdapterManifest], PluginContext] | None = None,
     ) -> None:
         self.plugin_dirs = [Path(path) for path in plugin_dirs]
         self.context = context or PluginContext()
+        self._context_factory = context_factory
         self._plugins: dict[str, LoadedPlugin] = {}
         self._errors: list[PluginLoadError] = []
         self.discover()
+
+    def _context_for(self, manifest: AdapterManifest) -> PluginContext:
+        if self._context_factory is not None:
+            return self._context_factory(manifest)
+        return self.context
 
     def discover(self) -> None:
         self._plugins.clear()
@@ -69,7 +77,7 @@ class PluginRegistry:
             if not callable(factory):
                 raise PluginError("plugin.py não expõe create_adapter(manifest, context)")
 
-            adapter = factory(manifest, self.context)
+            adapter = factory(manifest, self._context_for(manifest))
             if not hasattr(adapter, "fetch_pending") or not callable(adapter.fetch_pending):
                 raise PluginError("adapter não implementa fetch_pending()")
 
@@ -88,7 +96,7 @@ class PluginRegistry:
         plugin = self._plugins.get(slug)
         if plugin is None:
             raise PluginError(f"plugin não encontrado: {slug}")
-        return plugin.factory(plugin.manifest, self.context)
+        return plugin.factory(plugin.manifest, self._context_for(plugin.manifest))
 
     def has(self, slug: str) -> bool:
         return slug in self._plugins

@@ -13,7 +13,6 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import corretor.plugins
 from corretor.application.dto import CollectionOutcome
 from corretor.application.services import CollectionService, PendencyService
-from corretor.domain.entities import PluginContext
 from corretor.domain.enums import RunOrigin, RunStatus
 
 from .clock import SystemClock
@@ -27,6 +26,7 @@ from .file_security import (
 )
 from .jobs import CollectionJobRunner
 from .persistence import Database, SqlAlchemyStore
+from .plugin_config import build_plugin_context
 from .plugins import PluginRegistry
 from .scheduling import daily_collection_trigger
 from .session_factory import build_renewal_managers, resolve_renewal_profile
@@ -44,7 +44,7 @@ class Container:
         plugin_dirs = [builtin_plugins, *settings.plugin_path_list]
         self.plugins = PluginRegistry(
             plugin_dirs,
-            context=PluginContext(settings=settings.plugin_context),
+            context_factory=lambda manifest: build_plugin_context(settings, [manifest]),
         )
         self.renewals = build_renewal_managers(settings, self.plugins.manifests())
         self.jobs = CollectionJobRunner(self, timeout_s=settings.collection_timeout_s)
