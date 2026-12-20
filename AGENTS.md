@@ -507,6 +507,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - A tela principal não expõe erro técnico nem mecânica de portal: mostra status
   amigável, idade dos dados e, quando necessário, uma ação de reconexão.
   Detalhes completos ficam em `/runs` e `/sessions`.
+- `/digest` (HTML) e `/digest.txt` (texto puro) consolidam o resumo
+  operacional: scheduler, alertas de falha/sessão/plugin e pendências por
+  seguradora; ambos usam `Cache-Control: no-store` e o texto redige URLs.
 - Atualização de status na linha via `hx-post` + swap da `<tr>`, com
   `aria-label`, confirmação para status que fecham a pendência, toast com
   **Desfazer** (`hx-swap-oob` em `#toast-region`) e restauração de foco.

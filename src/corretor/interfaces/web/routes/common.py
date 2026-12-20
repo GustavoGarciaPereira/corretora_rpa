@@ -61,7 +61,7 @@ def parse_optional_date(value: str, field: str = "data") -> date | None:
         raise HTTPException(status_code=400, detail=f"{field} inválida") from exc
 
 
-def _attention_detail(item: InsurerHealth) -> str:
+def attention_detail(item: InsurerHealth) -> str:
     return {
         InsurerState.FAILED: (
             "Não foi possível atualizar os dados. Tente novamente; se persistir, "
@@ -99,7 +99,7 @@ def _error_items(health: list[InsurerHealth]) -> list[dict]:
                 "slug": item.slug,
                 "name": item.name,
                 "state": state,
-                "detail": _attention_detail(item),
+                "detail": attention_detail(item),
                 "error": item.last_error,
                 "when": item.last_run_at,
                 "last_success_at": item.last_success_at,

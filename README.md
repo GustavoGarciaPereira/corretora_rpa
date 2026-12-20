@@ -57,6 +57,10 @@ comissão.
   resumo amigável e uma ação por seguradora; os detalhes técnicos ficam em
   Coletas. As pills filtram o painel e a fila abre por padrão com pendências
   abertas.
+- **Resumo operacional** (`/digest` e `/digest.txt`): digest interno com
+  situação do scheduler, alertas de coleta/sessão/banco e contagem de
+  pendências por seguradora; o `.txt` é próprio para copiar no chat/relatório
+  interno.
 - A coleta manual roda em background: o painel responde na hora, exibe o
   progresso e atualiza os dados quando o job termina.
 - Novas seguradoras entram como **plugins**, sem alterar o núcleo.

@@ -1,4 +1,15 @@
-from . import collection, dashboard, export, health, pendencies, planilha, plugins, runs, sessions
+from . import (
+    collection,
+    dashboard,
+    digest,
+    export,
+    health,
+    pendencies,
+    planilha,
+    plugins,
+    runs,
+    sessions,
+)
 
 ROUTERS = (
     dashboard.router,
@@ -8,6 +19,7 @@ ROUTERS = (
     sessions.router,
     runs.router,
     plugins.router,
+    digest.router,
     export.router,
     health.router,
 )

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Resumo operacional · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Resumo operacional</h1>
+    <p class="muted">Digest do estado das coletas e pendências. Gerado em {{ generated_at|datetimebr }}.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/digest.txt">Baixar resumo .txt</a>
+    <a class="btn" href="/">Voltar ao painel</a>
+  </div>
+</div>
+
+<section class="panel {% if alerts %}error-panel{% endif %}" aria-labelledby="digest-status-title">
+  <div class="panel-header">
+    <strong id="digest-status-title">Situação</strong>
+    {% if alerts %}
+    <span class="badge danger">Atenção necessária</span>
+    {% else %}
+    <span class="badge success">Operação em dia</span>
+    {% endif %}
+  </div>
+  <div class="panel-body">
+    <p class="small">
+      {% if scheduler.running %}
+      Coleta automática <strong>ativa</strong>; próxima execução em {{ scheduler.next_run_at|datetimebr }}
+      ({{ scheduler.schedule }}).
+      {% elif scheduler.enabled %}
+      Coleta automática <strong>configurada, mas sem execução</strong> ({{ scheduler.schedule }}).
+      {% else %}
+      Coleta automática <strong>desligada</strong> ({{ scheduler.schedule }}).
+      {% endif %}
+    </p>
+    <p class="small">
+      Prontas para coleta automática:
+      <strong>{{ ready_plugins|join(", ") if ready_plugins else "nenhuma" }}</strong>.
+      {% if discovery_plugins %}
+      Em homologação: {{ discovery_plugins|join(", ") }}.
+      {% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="panel {% if alerts %}error-panel{% endif %}" aria-labelledby="digest-alerts-title">
+  <div class="panel-header">
+    <strong id="digest-alerts-title">Alertas operacionais</strong>
+    <a href="/runs">ver coletas</a>
+  </div>
+  {% if alerts %}
+  <div class="error-list">
+    {% for alert in alerts %}
+    <article class="error-item">
+      <div class="error-head">
+        <strong>{{ alert.name }}</strong>
+        <span class="badge {{ alert.state.css_class }}">{{ alert.state.label }}</span>
+        {% if alert.when %}
+        <span class="muted small">última tentativa {{ alert.when|datetimebr }}</span>
+        {% endif %}
+      </div>
+      <p class="muted small">{{ alert.detail }}</p>
+      {% if alert.error %}
+      <p class="muted small">{{ alert.error|redact_urls }}</p>
+      {% endif %}
+      <div class="actions">
+        {% if alert.state.value == 'AGUARDANDO_INTERVENCAO' %}
+        <a class="btn primary" href="/sessions">Reconectar</a>
+        {% endif %}
+        {% if alert.slug %}
+        <form method="post" action="/collect/{{ alert.slug }}">
+          <button class="btn" type="submit">Tentar novamente</button>
+        </form>
+        {% endif %}
+        <a class="muted small" href="/plugins">Seguradoras</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="panel-body">
+    <p class="muted">Nenhum alerta operacional: banco, plugins e coletas estão em dia.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="digest-insurers-title">
+  <div class="panel-header">
+    <strong id="digest-insurers-title">Seguradoras</strong>
+    <a href="/sessions">ver conexões</a>
+  </div>
+  <div class="table-wrap table-cards">
+    <table class="data compact">
+      <caption class="sr-only">Situação das seguradoras</caption>
+      <thead>
+        <tr>
+          <th>Seguradora</th>
+          <th>Situação</th>
+          <th>Pendências abertas</th>
+          <th>Vencidas</th>
+          <th>Último sucesso</th>
+          <th>Última tentativa</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        {% set item = row.health %}
+        <tr>
+          <td data-label="Seguradora"><div class="cell-value"><strong>{{ item.name }}</strong></div></td>
+          <td data-label="Situação"><div class="cell-value"><span class="badge {{ item.state.css_class }}">{{ item.state.label }}</span></div></td>
+          <td data-label="Pendências abertas"><div class="cell-value">{{ row.open_count }}</div></td>
+          <td data-label="Vencidas"><div class="cell-value">{{ row.overdue_count }}</div></td>
+          <td data-label="Último sucesso"><div class="cell-value">{{ item.last_success_at|datetimebr }}</div></td>
+          <td data-label="Última tentativa"><div class="cell-value">{{ item.last_run_at|datetimebr }}</div></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="6" class="empty">Nenhuma seguradora cadastrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
