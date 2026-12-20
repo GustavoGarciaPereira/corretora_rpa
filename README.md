@@ -52,7 +52,9 @@ comissão.
   agora**: abre o navegador, espera o login manual, salva o `state.json` e
   atualiza o status. Se a coleta falhar por conexão expirada, o painel mostra um
   aviso amigável e oferece reconectar; os detalhes ficam em Coletas.
-- Workflow: Detectada → Em análise → Avisada → Regularizada / Vencida / Descartada.
+- Workflow: Detectada → Em análise → Avisada → Regularizada / Vencida / Descartada,
+  com filtro por produtor no painel/planilha/CSV e **ações em lote** (selecionar
+  pendências e aplicar status; descartar exige motivo).
 - Status de saúde da coleta por seguradora — falha nunca vira “sem pendências”.
 - **Atualizações pendentes**: o painel mostra o estado de cada seguradora (não
   atualizada, atualização parcial, dados desatualizados, sem atualização), o

@@ -4,14 +4,15 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from corretor.application.dto import PendencyUpdate
+from corretor.application.dto import OPEN_FILTER, PendencyUpdate
 from corretor.domain.enums import CLOSED_STATUSES, WorkflowStatus
 from corretor.domain.errors import NotFoundError
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
 from ..dependencies import get_container, get_store, get_templates
-from .common import parse_optional_date, parse_status
+from ..text import plural
+from .common import filters_from_query, parse_optional_date, parse_status, render_dashboard
 
 router = APIRouter()
 
@@ -66,6 +67,109 @@ def detail(
         templates,
         detail_data,
         saved=request.query_params.get("saved") == "1",
+    )
+
+
+def _bulk_error(
+    request: Request,
+    templates: Jinja2Templates,
+    store: SqlAlchemyStore,
+    container: Container,
+    filters,
+    message: str,
+):
+    response = render_dashboard(
+        templates,
+        request,
+        store,
+        container,
+        filters,
+        partial=True,
+        message=message,
+        message_kind="error",
+    )
+    response.status_code = 400
+    return response
+
+
+@router.post("/pendencies/bulk-status", response_class=HTMLResponse)
+def bulk_status(
+    request: Request,
+    pendency_ids: list[int] = Form([]),
+    workflow_status: str = Form(...),
+    change_reason: str = Form(""),
+    insurer: str = Form(""),
+    status: str = Form(OPEN_FILTER),
+    q: str = Form(""),
+    kind: str = Form(""),
+    producer: str = Form(""),
+    store: SqlAlchemyStore = Depends(get_store),
+    container: Container = Depends(get_container),
+    templates: Jinja2Templates = Depends(get_templates),
+):
+    filters = filters_from_query(insurer, status, q, kind, producer)
+    if not pendency_ids:
+        return _bulk_error(
+            request,
+            templates,
+            store,
+            container,
+            filters,
+            "Selecione ao menos uma pendência para alterar o status.",
+        )
+    try:
+        new_status = parse_status(workflow_status)
+    except HTTPException as exc:
+        return _bulk_error(
+            request,
+            templates,
+            store,
+            container,
+            filters,
+            f"Não foi possível alterar o status: {exc.detail}.",
+        )
+    reason = change_reason.strip()
+    if new_status is WorkflowStatus.DESCARTADA and not reason:
+        return _bulk_error(
+            request,
+            templates,
+            store,
+            container,
+            filters,
+            "Motivo obrigatório para descartar as pendências selecionadas.",
+        )
+    result = container.pendency_service(store).update_status_bulk(
+        pendency_ids,
+        new_status,
+        note=reason,
+        actor=container.settings.operator_name,
+    )
+    if result.updated:
+        parts = [
+            f"Status alterado para {new_status.label} em "
+            f"{plural(result.updated, 'pendência', 'pendências')}"
+        ]
+        if result.unchanged:
+            parts.append(f"{plural(result.unchanged, 'já estava', 'já estavam')} nesse status")
+        if result.missing:
+            parts.append(f"{plural(result.missing, 'não foi encontrada', 'não foram encontradas')}")
+        message = "; ".join(parts) + "."
+        message_kind = "success"
+    elif result.missing and not result.unchanged:
+        message = "Pendências selecionadas não foram encontradas."
+        message_kind = "error"
+    else:
+        message = "Nenhuma pendência alterada."
+        message_kind = "warning"
+    return render_dashboard(
+        templates,
+        request,
+        store,
+        container,
+        filters,
+        partial=True,
+        message=message,
+        message_kind=message_kind,
     )
 
 

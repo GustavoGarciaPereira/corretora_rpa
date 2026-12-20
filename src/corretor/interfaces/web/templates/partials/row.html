@@ -1,4 +1,8 @@
 <tr id="pendency-{{ p.id }}" class="{% if p.is_overdue %}row-overdue{% endif %}">
+  <td data-label="Selecionar" class="col-select">
+    <input type="checkbox" name="pendency_ids" value="{{ p.id }}" form="bulk-form"
+           aria-label="Selecionar pendência de {{ p.insured_name }}">
+  </td>
   <td data-label="Seguradora">
     <div class="cell-value">
       <strong>{{ p.insurer_name }}</strong>

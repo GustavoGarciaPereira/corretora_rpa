@@ -49,6 +49,7 @@ def main() -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=HEADLESS, channel="chrome")
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        page.on("dialog", lambda dialog: dialog.accept())
 
         step("dashboard inicial")
         expected_open = export_count(page, "/export.csv", {"status": "ABERTAS"})
@@ -82,7 +83,40 @@ def main() -> int:
         expect(page.locator(ROWS)).to_have_count(expected_search)
         print("  busca rows:", count_rows(page))
 
+        step("filtro por produtor")
+        page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
+        producer_options = page.locator("#producer option")
+        if producer_options.count() > 1:
+            producer = producer_options.nth(1).get_attribute("value") or ""
+            expected_producer = export_count(
+                page, "/export.csv", {"status": "ABERTAS", "producer": producer}
+            )
+            page.select_option("#producer", producer)
+            page.wait_for_function("() => location.search.includes('producer=')", timeout=15_000)
+            expect(page.locator(ROWS)).to_have_count(expected_producer)
+            print("  producer rows:", count_rows(page))
+        else:
+            print("  sem produtores para filtrar")
+
+        step("ação em lote")
+        page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
+        open_before_bulk = count_rows(page)
+        boxes = page.locator("input[name='pendency_ids'][form='bulk-form']")
+        boxes.nth(0).check()
+        boxes.nth(1).check()
+        expect(page.locator("#bulk-selected-count")).to_have_text("2 selecionadas")
+        expect(page.locator("#bulk-apply")).to_be_enabled()
+        page.select_option("#bulk-status", "REGULARIZADA")
+        page.fill("#bulk-reason", "E2E em lote")
+        page.get_by_role("button", name="Aplicar em lote").click()
+        expect(page.locator(".flash.success")).to_contain_text(
+            "Status alterado para Regularizada em 2 pendências.", timeout=15_000
+        )
+        expect(page.locator(ROWS)).to_have_count(open_before_bulk - 2, timeout=15_000)
+        print("  bulk rows:", count_rows(page))
+
         step("detalhe da pendência")
+        page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
         page.locator(ROWS).first.get_by_role("link", name="Detalhes").click()
         page.wait_for_selector("form[action^='/pendencies/']", timeout=15_000)
         expect(page.get_by_text("Dados da parcela", exact=True)).to_be_visible()
@@ -103,7 +137,8 @@ def main() -> int:
 
         step("atualização rápida de status na linha (HTMX)")
         page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
-        expect(page.locator(ROWS)).to_have_count(expected_open)
+        expected_open_now = export_count(page, "/export.csv", {"status": "ABERTAS"})
+        expect(page.locator(ROWS)).to_have_count(expected_open_now)
         row = page.locator(ROWS).last
         row.locator("select.status-select").select_option("EM_ANALISE")
         expect(row.locator("select.status-select")).to_have_value("EM_ANALISE", timeout=15_000)

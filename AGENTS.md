@@ -540,10 +540,22 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   **“Vencida”** = status de workflow; **“Precisa de ação”** = abertas +
   `VENCIDA`. Não confundir os dois últimos.
 - Os cards de resumo (`summary.html`) refletem os filtros de **seguradora,
-  tipo e busca**; o filtro de **status** altera apenas a tabela (os cards
-  continuam sendo o recorte de pendências abertas). O card “Seguradoras com
-  pendência · de N” acompanha o filtro de seguradora. Coberto por
-  `tests/interfaces/test_dashboard_summary.py`.
+  tipo, produtor e busca**; o filtro de **status** altera apenas a tabela (os
+  cards continuam sendo o recorte de pendências abertas). O card “Seguradoras
+  com pendência · de N” acompanha o filtro de seguradora. Coberto por
+  `tests/interfaces/test_dashboard_summary.py` e
+  `tests/interfaces/test_management_filters.py`.
+- O filtro **Produtor** (`producer`, com `__sem__` para “Sem produtor”) vale
+  para painel, planilha e exportações CSV; o valor entra na query dos links de
+  exportação e no `PendencyFilters` (`_scope_conditions` no store).
+- **Ações em lote** no painel: `POST /pendencies/bulk-status` recebe
+  `pendency_ids` (checkbox com `form="bulk-form"`), `workflow_status` e
+  `change_reason`, preserva os filtros ativos via `hx-include="#filters"`,
+  exige motivo para `DESCARTADA` (browser e servidor), registra ator/diff/origem
+  por pendência via `PendencyService.update_status_bulk`, ignora já-no-status e
+  inexistentes e devolve o partial do painel com contagem. A seleção em massa
+  é operada pelo `app.js` (`syncBulkSelection`, select-all e confirmação de
+  status que fecham a fila); coberto por `tests/interfaces/test_bulk_actions.py`.
 - `/sessions`: **“Forçar expiração da conexão”** fica dentro de “Avançado →
   Opções de teste” (com confirmação) quando há `state.json`; o estado/path e o
   comando manual também ficam em “Avançado”. O login automático só aparece

@@ -45,6 +45,7 @@ def test_tabelas_operacionais_tem_caption_e_labels_para_cards_mobile() -> None:
     )
     labels = [td.get("data-label") for td in row_soup.select("td")]
     assert labels == [
+        "Selecionar",
         "Seguradora",
         "Tipo",
         "Segurado / Apólice",

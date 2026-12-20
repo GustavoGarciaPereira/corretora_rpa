@@ -42,11 +42,14 @@ def planilha(
     status: str | None = None,
     q: str = "",
     kind: str = "",
+    producer: str = "",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    filters = filters_from_query(insurer, status if status is not None else OPEN_FILTER, q, kind)
+    filters = filters_from_query(
+        insurer, status if status is not None else OPEN_FILTER, q, kind, producer
+    )
     context = dashboard_context(request, store, container, filters)
     is_partial = request.headers.get("HX-Request") == "true"
     context["partial"] = is_partial
@@ -61,10 +64,13 @@ def export_planilha(
     status: str | None = None,
     q: str = "",
     kind: str = "",
+    producer: str = "",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
 ):
-    filters = filters_from_query(insurer, status if status is not None else OPEN_FILTER, q, kind)
+    filters = filters_from_query(
+        insurer, status if status is not None else OPEN_FILTER, q, kind, producer
+    )
     rows = store.list_pendencies(filters, container.clock.today())
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";")

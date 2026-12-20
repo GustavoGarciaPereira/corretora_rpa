@@ -140,6 +140,115 @@
     }
   });
 
+  const bulkBoxes = () =>
+    Array.from(document.querySelectorAll('input[name="pendency_ids"][form="bulk-form"]'));
+
+  const syncBulkSelection = () => {
+    const form = document.getElementById("bulk-form");
+    if (!(form instanceof HTMLFormElement)) {
+      return;
+    }
+    const boxes = bulkBoxes();
+    const checked = boxes.filter((box) => box instanceof HTMLInputElement && box.checked);
+    const selectAll = document.getElementById("bulk-select-all");
+    if (selectAll instanceof HTMLInputElement) {
+      selectAll.checked = boxes.length > 0 && checked.length === boxes.length;
+      selectAll.indeterminate = checked.length > 0 && checked.length < boxes.length;
+    }
+    const apply = document.getElementById("bulk-apply");
+    if (apply instanceof HTMLButtonElement) {
+      apply.disabled = checked.length === 0;
+    }
+    const counter = document.getElementById("bulk-selected-count");
+    if (counter) {
+      counter.textContent =
+        checked.length === 1 ? "1 selecionada" : `${checked.length} selecionadas`;
+    }
+  };
+
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+    if (target.id === "bulk-select-all") {
+      bulkBoxes().forEach((box) => {
+        if (box instanceof HTMLInputElement) {
+          box.checked = target.checked;
+        }
+      });
+      syncBulkSelection();
+    } else if (target.name === "pendency_ids") {
+      syncBulkSelection();
+    }
+  });
+
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const target = event.detail?.target;
+    if (
+      target instanceof Element &&
+      (target.id === "dashboard-content" || target.closest("#dashboard-content"))
+    ) {
+      syncBulkSelection();
+    }
+  });
+
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || form.id !== "bulk-form") {
+        return;
+      }
+      const checked = bulkBoxes().filter(
+        (box) => box instanceof HTMLInputElement && box.checked,
+      );
+      if (!checked.length) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const statusSelect = form.querySelector('select[name="workflow_status"]');
+      if (!(statusSelect instanceof HTMLSelectElement)) {
+        return;
+      }
+      const reasonInput = form.querySelector('input[name="change_reason"]');
+      if (statusSelect.value === "DESCARTADA") {
+        let reason = reasonInput instanceof HTMLInputElement ? reasonInput.value.trim() : "";
+        if (!reason) {
+          const entered = window.prompt(
+            "Descartar as pendências selecionadas? Informe o motivo:",
+          );
+          if (entered === null || !entered.trim()) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+          }
+          reason = entered.trim();
+          if (reasonInput instanceof HTMLInputElement) {
+            reasonInput.value = reason;
+          }
+        }
+      } else if (["REGULARIZADA", "VENCIDA"].includes(statusSelect.value)) {
+        const label =
+          statusSelect.options[statusSelect.selectedIndex]?.text || statusSelect.value;
+        const count = checked.length;
+        const noun = count === 1 ? "pendência" : "pendências";
+        if (
+          !window.confirm(
+            `Alterar status de ${count} ${noun} para ${label}? A pendência sairá da fila de abertas.`,
+          )
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }
+    },
+    true,
+  );
+
+  syncBulkSelection();
+
   const dirtyForms = new Set();
   document.querySelectorAll("form[data-dirty-check]").forEach((form) => {
     const state = () => new URLSearchParams(new FormData(form)).toString();

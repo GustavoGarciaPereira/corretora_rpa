@@ -3,7 +3,7 @@ from __future__ import annotations
 from corretor.domain.enums import WorkflowStatus
 from corretor.domain.errors import NotFoundError
 
-from ..dto import PendencyDetail, PendencyUpdate, PendencyView
+from ..dto import BulkStatusResult, PendencyDetail, PendencyUpdate, PendencyView
 from ..ports import Store
 
 
@@ -49,6 +49,39 @@ class PendencyService:
         if view is None:
             raise NotFoundError("pendência não encontrada")
         return view
+
+    def update_status_bulk(
+        self,
+        pendency_ids: list[int],
+        status: WorkflowStatus,
+        note: str = "",
+        actor: str = "",
+    ) -> BulkStatusResult:
+        updated = unchanged = missing = 0
+        seen: set[int] = set()
+        today = self.clock.today()
+        now = self.clock.now()
+        for pendency_id in pendency_ids:
+            if pendency_id in seen:
+                continue
+            seen.add(pendency_id)
+            detail = self.store.get_pendency_detail(pendency_id, today)
+            if detail is None:
+                missing += 1
+                continue
+            if detail.view.workflow_status is status:
+                unchanged += 1
+                continue
+            self.store.update_status(
+                pendency_id=pendency_id,
+                status=status,
+                now=now,
+                today=today,
+                note=note,
+                actor=actor,
+            )
+            updated += 1
+        return BulkStatusResult(updated=updated, unchanged=unchanged, missing=missing)
 
     def mark_overdue(self, actor: str = "sistema") -> int:
         return self.store.mark_overdue(self.clock.today(), self.clock.now(), actor=actor)

@@ -11,6 +11,7 @@ from corretor.application.dto import (
     ACTION_FILTER,
     OPEN_FILTER,
     OVERDUE_FILTER,
+    SEM_PRODUTOR,
     InsurerHealth,
     PendencyDetail,
     PendencyFilters,
@@ -81,6 +82,11 @@ def _scope_conditions(filters: PendencyFilters) -> list:
             conditions.append(false())
         else:
             conditions.append(PolicyModel.kind == kind.value)
+    if filters.producer:
+        if filters.producer == SEM_PRODUTOR:
+            conditions.append(func.trim(PolicyModel.producer) == "")
+        else:
+            conditions.append(func.trim(PolicyModel.producer) == filters.producer)
     if filters.q:
         escaped = filters.q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         term = f"%{escaped}%"
@@ -282,6 +288,10 @@ class SqlAlchemyStore:
             select(InsurerModel).where(InsurerModel.active.is_(True)).order_by(InsurerModel.name)
         ).all()
         return [_insurer(model) for model in models]
+
+    def list_producers(self) -> list[str]:
+        values = self.session.scalars(select(PolicyModel.producer).distinct()).all()
+        return sorted({(value or "").strip() for value in values}, key=str.casefold)
 
     def create_insurer(self, slug: str, name: str, adapter: str, active: bool = True) -> Insurer:
         existing = self.session.scalar(select(InsurerModel).where(InsurerModel.slug == slug))

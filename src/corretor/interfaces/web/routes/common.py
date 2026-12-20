@@ -10,6 +10,8 @@ from corretor.application.dto import (
     ACTION_FILTER,
     OPEN_FILTER,
     OVERDUE_FILTER,
+    SEM_PRODUTOR,
+    SEM_PRODUTOR_LABEL,
     CollectionJob,
     InsurerHealth,
     PendencyFilters,
@@ -24,12 +26,15 @@ from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
 
 
-def filters_from_query(insurer: str, status: str, q: str, kind: str = "") -> PendencyFilters:
+def filters_from_query(
+    insurer: str, status: str, q: str, kind: str = "", producer: str = ""
+) -> PendencyFilters:
     return PendencyFilters(
         insurer_slug=insurer.strip(),
         status=status.strip(),
         q=q.strip(),
         kind=kind.strip(),
+        producer=producer.strip(),
     )
 
 
@@ -40,8 +45,16 @@ def filter_query(filters: PendencyFilters) -> str:
             "kind": filters.kind,
             "status": filters.status,
             "q": filters.q,
+            "producer": filters.producer,
         }
     )
+
+
+def _producer_options(producers: list[str]) -> list[dict[str, str]]:
+    options = [{"value": value, "label": value} for value in producers if value]
+    if any(not value for value in producers):
+        options.append({"value": SEM_PRODUTOR, "label": SEM_PRODUTOR_LABEL})
+    return options
 
 
 def parse_status(value: str) -> WorkflowStatus:
@@ -125,7 +138,11 @@ def _attention_breakdown(health: list[InsurerHealth]) -> dict[str, int]:
 
 def _is_filtered(filters: PendencyFilters) -> bool:
     return bool(
-        filters.insurer_slug or filters.q or filters.kind or filters.status not in ("", OPEN_FILTER)
+        filters.insurer_slug
+        or filters.q
+        or filters.kind
+        or filters.producer
+        or filters.status not in ("", OPEN_FILTER)
     )
 
 
@@ -176,6 +193,7 @@ def dashboard_context(
         insurer_slug=filters.insurer_slug,
         kind=filters.kind,
         q=filters.q,
+        producer=filters.producer,
     )
     overdue_action_count = store.count_by_status(scope_filters, WorkflowStatus.VENCIDA)
     action_query = urlencode(
@@ -184,6 +202,7 @@ def dashboard_context(
             "kind": filters.kind,
             "status": ACTION_FILTER,
             "q": filters.q,
+            "producer": filters.producer,
         }
     )
     overdue_cta_url = f"/?{action_query}"
@@ -192,6 +211,7 @@ def dashboard_context(
         "pendencies": store.list_pendencies(filters, today),
         "summary": store.summary(today, container.stale_before(), filters),
         "insurers": store.list_insurers(),
+        "producer_options": _producer_options(store.list_producers()),
         "health": health,
         "health_by_slug": {item.slug: item for item in health},
         "attention_insurers": len(scoped_attention),

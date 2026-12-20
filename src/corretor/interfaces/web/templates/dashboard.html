@@ -47,6 +47,15 @@
     </select>
   </div>
   <div>
+    <label for="producer">Produtor</label>
+    <select id="producer" name="producer">
+      <option value="">Todos</option>
+      {% for option in producer_options %}
+      <option value="{{ option.value }}" {% if filters.producer == option.value %}selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
     <label for="status">Status</label>
     <select id="status" name="status">
       <option value="" {% if not filters.status %}selected{% endif %}>Todas (inclui fechadas)</option>

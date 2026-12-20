@@ -503,6 +503,46 @@ textarea {
   padding: 16px;
 }
 
+.bulk-bar {
+  align-items: center;
+  background: #fafbfc;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+.bulk-bar select,
+.bulk-bar input:not([type="checkbox"]) {
+  max-width: 280px;
+}
+
+.bulk-bar .bulk-check {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.84rem;
+  gap: 6px;
+  min-height: 34px;
+}
+
+.bulk-bar .btn {
+  width: auto;
+}
+
+table.data th.col-select,
+table.data td.col-select {
+  padding-left: 16px;
+  padding-right: 4px;
+  width: 36px;
+}
+
+table.data td.col-select input[type="checkbox"],
+.bulk-bar input[type="checkbox"] {
+  height: 18px;
+  width: 18px;
+}
+
 .table-wrap {
   -webkit-overflow-scrolling: touch;
   overflow-x: auto;

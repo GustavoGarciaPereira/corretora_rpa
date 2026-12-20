@@ -3,11 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from corretor.application.dto import AgingBucket, ManagementReport, ReportGroupRow
+from corretor.application.dto import (
+    SEM_PRODUTOR,
+    SEM_PRODUTOR_LABEL,
+    AgingBucket,
+    ManagementReport,
+    ReportGroupRow,
+)
 from corretor.application.dto.pendency_view import PendencyView
-
-SEM_PRODUTOR = "__sem__"
-SEM_PRODUTOR_LABEL = "Sem produtor"
 
 BUCKET_DEFINITIONS: tuple[tuple[str, str], ...] = (
     ("a_vencer", "A vencer"),

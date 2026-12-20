@@ -33,11 +33,14 @@ def index(
     status: str | None = None,
     q: str = "",
     kind: str = "",
+    producer: str = "",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    filters = filters_from_query(insurer, status if status is not None else OPEN_FILTER, q, kind)
+    filters = filters_from_query(
+        insurer, status if status is not None else OPEN_FILTER, q, kind, producer
+    )
     partial = request.headers.get("HX-Request") == "true"
     return render_dashboard(templates, request, store, container, filters, partial=partial)
 
@@ -49,11 +52,14 @@ def dashboard_partial(
     status: str | None = None,
     q: str = "",
     kind: str = "",
+    producer: str = "",
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    filters = filters_from_query(insurer, status if status is not None else OPEN_FILTER, q, kind)
+    filters = filters_from_query(
+        insurer, status if status is not None else OPEN_FILTER, q, kind, producer
+    )
     return render_dashboard(templates, request, store, container, filters, partial=True)
 
 
@@ -65,12 +71,13 @@ def collect_now(
     status: str = Form(OPEN_FILTER),
     q: str = Form(""),
     kind: str = Form(""),
+    producer: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
-    filters = filters_from_query(insurer, status, q, kind)
+    filters = filters_from_query(insurer, status, q, kind, producer)
     if container.settings.background_collection_enabled:
         job = container.jobs.submit_all(
             include_discovery=True, auto_renew=auto_renew, origin=RunOrigin.WEB.value
@@ -165,12 +172,13 @@ def collect_one(
     status: str = Form(OPEN_FILTER),
     q: str = Form(""),
     kind: str = Form(""),
+    producer: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
     require_local_for_auto_renew(request, container, auto_renew)
-    filters = filters_from_query(insurer, status, q, kind)
+    filters = filters_from_query(insurer, status, q, kind, producer)
     if container.settings.background_collection_enabled:
         manifest = next(
             (item for item in container.plugins.manifests() if item.slug == slug),
@@ -245,11 +253,12 @@ def mark_overdue(
     status: str = Form(OPEN_FILTER),
     q: str = Form(""),
     kind: str = Form(""),
+    producer: str = Form(""),
     store: SqlAlchemyStore = Depends(get_store),
     container: Container = Depends(get_container),
     templates: Jinja2Templates = Depends(get_templates),
 ):
-    filters = filters_from_query(insurer, status, q, kind)
+    filters = filters_from_query(insurer, status, q, kind, producer)
     count = container.pendency_service(store).mark_overdue()
     message = (
         f"{plural(count, 'pendência marcada como vencida', 'pendências marcadas como vencidas')}."
