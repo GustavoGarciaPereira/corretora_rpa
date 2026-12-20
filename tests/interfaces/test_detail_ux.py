@@ -8,6 +8,14 @@ from corretor.domain.enums import WorkflowStatus
 from corretor.interfaces.web.app import create_app
 
 
+def _post(client, url, **kwargs):
+    if "corretor_csrf" not in client.cookies:
+        client.get("/health")
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers.setdefault("X-CSRF-Token", client.cookies.get("corretor_csrf", ""))
+    return client.post(url, headers=headers, **kwargs)
+
+
 def _target(app):
     container = app.state.container
     with container.session() as store:
@@ -52,7 +60,8 @@ def test_descartar_exige_motivo_e_registra_no_historico(settings) -> None:
         target = _target(app)
         original_status = target.workflow_status
 
-        without_reason = client.post(
+        without_reason = _post(
+            client,
             f"/pendencies/{target.id}",
             data={
                 "workflow_status": WorkflowStatus.DESCARTADA.value,
@@ -68,7 +77,8 @@ def test_descartar_exige_motivo_e_registra_no_historico(settings) -> None:
             assert detail is not None
             assert detail.view.workflow_status is original_status
 
-        with_reason = client.post(
+        with_reason = _post(
+            client,
             f"/pendencies/{target.id}",
             data={
                 "workflow_status": WorkflowStatus.DESCARTADA.value,
@@ -87,3 +97,6 @@ def test_descartar_exige_motivo_e_registra_no_historico(settings) -> None:
         page = client.get(f"/pendencies/{target.id}?saved=1")
         assert page.status_code == 200
         assert "Cliente sem interesse na renovação" in page.text
+        assert "por Operador local" in page.text
+        assert "Status:" in page.text
+        assert "DETECTADA → DESCARTADA" in page.text

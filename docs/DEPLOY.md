@@ -54,6 +54,13 @@ burla o gate; o endereço considerado é sempre o do socket.
   startup, após cada coleta e no `purge-evidence`, mesmo com o scheduler
   desligado. Screenshots de falha usam `SCREENSHOT_RETENTION_DAYS` (padrão 7
   dias); evidências e descobertas usam `EVIDENCE_RETENTION_DAYS` (padrão 90).
+  No mesmo fluxo, eventos/execuções além de `DATA_RETENTION_DAYS` (365) e
+  pendências fechadas inativas além de `CLOSED_PENDENCY_RETENTION_DAYS` (730)
+  são removidos do banco; `corretor purge-data` executa só essa parte.
+- O painel é single-operator local: `POST` exige token CSRF double-submit
+  (cookie `corretor_csrf` + header/campo) além da checagem de `Origin`; cada
+  alteração registra `OPERATOR_NAME`, diff e motivo, e cada coleta registra a
+  origem (`web`/`scheduler`/`cli`/`system`).
 
 ## Banco, migrações e backup
 

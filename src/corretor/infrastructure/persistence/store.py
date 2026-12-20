@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import delete, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from corretor.application.dto import (
@@ -26,6 +28,7 @@ from corretor.application.ports import (
 )
 from corretor.domain.entities import (
     CollectionRun,
+    FieldChange,
     Installment,
     Insurer,
     Pendency,
@@ -33,7 +36,13 @@ from corretor.domain.entities import (
     Policy,
     installment_key,
 )
-from corretor.domain.enums import OPEN_STATUSES, PendencyKind, RunStatus, WorkflowStatus
+from corretor.domain.enums import (
+    CLOSED_STATUSES,
+    OPEN_STATUSES,
+    PendencyKind,
+    RunStatus,
+    WorkflowStatus,
+)
 
 from .models import (
     CollectionRunModel,
@@ -146,6 +155,22 @@ def _pendency(model: PendencyModel) -> Pendency:
 
 
 def _event(model: PendencyEventModel) -> PendencyEvent:
+    changes: list[FieldChange] = []
+    if model.changes:
+        try:
+            raw = json.loads(model.changes)
+        except ValueError:
+            raw = []
+        if isinstance(raw, list):
+            for item in raw:
+                if isinstance(item, dict):
+                    changes.append(
+                        FieldChange(
+                            field=str(item.get("field", "")),
+                            before=str(item.get("before", "")),
+                            after=str(item.get("after", "")),
+                        )
+                    )
     return PendencyEvent(
         id=model.id,
         pendency_id=model.pendency_id,
@@ -153,7 +178,37 @@ def _event(model: PendencyEventModel) -> PendencyEvent:
         to_status=WorkflowStatus(model.to_status),
         note=model.note,
         created_at=model.created_at,
+        actor=model.actor,
+        changes=tuple(changes),
     )
+
+
+def _serialize_changes(changes: Sequence[FieldChange]) -> str:
+    if not changes:
+        return ""
+    return json.dumps(
+        [
+            {"field": change.field, "before": change.before, "after": change.after}
+            for change in changes
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def _text_value(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if hasattr(value, "value"):
+        return str(value.value)
+    return str(value)
+
+
+def _diff_field(changes: list[FieldChange], field: str, before: object, after: object) -> None:
+    if before != after:
+        changes.append(FieldChange(field, _text_value(before), _text_value(after)))
 
 
 def _run(model: CollectionRunModel) -> CollectionRun:
@@ -168,6 +223,7 @@ def _run(model: CollectionRunModel) -> CollectionRun:
         resolved_count=model.resolved_count,
         error=model.error,
         evidence_path=model.evidence_path,
+        origin=model.origin,
     )
 
 
@@ -236,11 +292,12 @@ class SqlAlchemyStore:
         self.session.commit()
         return _insurer(model)
 
-    def start_run(self, insurer_id: int, started_at: datetime) -> CollectionRun:
+    def start_run(self, insurer_id: int, started_at: datetime, origin: str = "") -> CollectionRun:
         model = CollectionRunModel(
             insurer_id=insurer_id,
             status=RunStatus.RUNNING.value,
             started_at=started_at,
+            origin=origin,
         )
         self.session.add(model)
         self.session.commit()
@@ -337,7 +394,14 @@ class SqlAlchemyStore:
             )
         return Snapshot(policies=policy_map, items=items)
 
-    def apply_diff(self, insurer_id: int, diff: DiffResult, collected_at: datetime) -> ApplyStats:
+    def apply_diff(
+        self,
+        insurer_id: int,
+        diff: DiffResult,
+        collected_at: datetime,
+        origin: str = "",
+    ) -> ApplyStats:
+        actor = f"coleta:{origin}" if origin else "coleta"
         reopened_keys = {
             installment_key(item.kind, item.policy_number, item.installment_number, item.due_date)
             for item in diff.reopened
@@ -433,6 +497,10 @@ class SqlAlchemyStore:
                         WorkflowStatus.DETECTADA,
                         "Coleta inicial",
                         collected_at,
+                        actor=actor,
+                        changes=(
+                            FieldChange("workflow_status", "", WorkflowStatus.DETECTADA.value),
+                        ),
                     )
                 elif key in reopened_keys:
                     old_status = WorkflowStatus(pendency_model.workflow_status)
@@ -446,6 +514,12 @@ class SqlAlchemyStore:
                         WorkflowStatus.DETECTADA,
                         "Reapareceu na coleta",
                         collected_at,
+                        actor=actor,
+                        changes=(
+                            FieldChange(
+                                "workflow_status", old_status.value, WorkflowStatus.DETECTADA.value
+                            ),
+                        ),
                     )
                 elif key in discarded_keys:
                     status = WorkflowStatus(pendency_model.workflow_status)
@@ -455,6 +529,7 @@ class SqlAlchemyStore:
                         status,
                         "Reapareceu após descarte; revisar manualmente",
                         collected_at,
+                        actor=actor,
                     )
                 else:
                     if pendency_model.deadline is None and item.deadline is not None:
@@ -482,6 +557,14 @@ class SqlAlchemyStore:
                         WorkflowStatus.REGULARIZADA,
                         f"Não consta na coleta de {collected_at:%d/%m/%Y}",
                         collected_at,
+                        actor=actor,
+                        changes=(
+                            FieldChange(
+                                "workflow_status",
+                                status.value,
+                                WorkflowStatus.REGULARIZADA.value,
+                            ),
+                        ),
                     )
 
             self.session.commit()
@@ -501,6 +584,9 @@ class SqlAlchemyStore:
         to_status: WorkflowStatus,
         note: str,
         created_at: datetime,
+        *,
+        actor: str = "",
+        changes: Sequence[FieldChange] = (),
     ) -> None:
         self.session.add(
             PendencyEventModel(
@@ -508,6 +594,8 @@ class SqlAlchemyStore:
                 from_status=from_status.value if from_status else None,
                 to_status=to_status.value,
                 note=note,
+                actor=actor,
+                changes=_serialize_changes(changes),
                 created_at=created_at,
             )
         )
@@ -647,22 +735,21 @@ class SqlAlchemyStore:
         note: str,
         now: datetime,
         today: date,
+        actor: str = "",
     ) -> PendencyDetail | None:
         pendency = self.session.get(PendencyModel, pendency_id)
         if pendency is None:
             return None
         old_status = WorkflowStatus(pendency.workflow_status)
-        changed = any(
-            [
-                old_status is not update.workflow_status,
-                pendency.action != update.action,
-                pendency.action_date != update.action_date,
-                pendency.new_due_date != update.new_due_date,
-                pendency.deadline != update.deadline,
-                pendency.assigned_to != update.assigned_to,
-                pendency.notes != update.notes,
-            ]
-        )
+        changes: list[FieldChange] = []
+        _diff_field(changes, "workflow_status", old_status, update.workflow_status)
+        _diff_field(changes, "action", pendency.action, update.action)
+        _diff_field(changes, "action_date", pendency.action_date, update.action_date)
+        _diff_field(changes, "new_due_date", pendency.new_due_date, update.new_due_date)
+        _diff_field(changes, "deadline", pendency.deadline, update.deadline)
+        _diff_field(changes, "assigned_to", pendency.assigned_to, update.assigned_to)
+        _diff_field(changes, "notes", pendency.notes, update.notes)
+        changed = bool(changes)
         pendency.workflow_status = update.workflow_status.value
         pendency.action = update.action
         pendency.action_date = update.action_date
@@ -676,7 +763,15 @@ class SqlAlchemyStore:
             event_note = note or (
                 f"Status alterado de {old_status.label} para {update.workflow_status.label}"
             )
-            self._add_event(pendency.id, old_status, update.workflow_status, event_note, now)
+            self._add_event(
+                pendency.id,
+                old_status,
+                update.workflow_status,
+                event_note,
+                now,
+                actor=actor,
+                changes=changes,
+            )
         elif changed or note:
             self._add_event(
                 pendency.id,
@@ -684,6 +779,8 @@ class SqlAlchemyStore:
                 update.workflow_status,
                 note or "Tratamento atualizado",
                 now,
+                actor=actor,
+                changes=changes,
             )
 
         self.session.commit()
@@ -696,6 +793,7 @@ class SqlAlchemyStore:
         now: datetime,
         today: date,
         note: str = "",
+        actor: str = "",
     ) -> PendencyView | None:
         pendency = self.session.get(PendencyModel, pendency_id)
         if pendency is None:
@@ -710,6 +808,8 @@ class SqlAlchemyStore:
                 status,
                 note or f"Status alterado de {old_status.label} para {status.label}",
                 now,
+                actor=actor,
+                changes=(FieldChange("workflow_status", old_status.value, status.value),),
             )
             self.session.commit()
         row = self._view_by_id(pendency_id, today)
@@ -718,7 +818,7 @@ class SqlAlchemyStore:
         pendency_model, installment, policy, insurer = row
         return _view(pendency_model, installment, policy, insurer, today)
 
-    def mark_overdue(self, today: date, now: datetime) -> int:
+    def mark_overdue(self, today: date, now: datetime, actor: str = "sistema") -> int:
         rows = self.session.execute(
             select(PendencyModel, InstallmentModel)
             .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
@@ -737,10 +837,69 @@ class SqlAlchemyStore:
                 WorkflowStatus.VENCIDA,
                 "Vencimento ultrapassado",
                 now,
+                actor=actor,
+                changes=(
+                    FieldChange("workflow_status", old_status.value, WorkflowStatus.VENCIDA.value),
+                ),
             )
         if rows:
             self.session.commit()
         return len(rows)
+
+    def purge_expired(
+        self,
+        data_cutoff: datetime,
+        closed_cutoff: datetime,
+    ) -> dict[str, int]:
+        """Remove eventos, execuções e pendências fechadas inativas antigas."""
+        events = (
+            self.session.execute(
+                delete(PendencyEventModel).where(PendencyEventModel.created_at < data_cutoff)
+            ).rowcount
+            or 0
+        )
+        runs = (
+            self.session.execute(
+                delete(CollectionRunModel).where(CollectionRunModel.started_at < data_cutoff)
+            ).rowcount
+            or 0
+        )
+        removed_pendencies = 0
+        closed_values = tuple(status.value for status in CLOSED_STATUSES)
+        rows = self.session.execute(
+            select(PendencyModel, InstallmentModel)
+            .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
+            .where(
+                PendencyModel.workflow_status.in_(closed_values),
+                PendencyModel.updated_at < closed_cutoff,
+                InstallmentModel.is_active.is_(False),
+            )
+        ).all()
+        for pendency, installment in rows:
+            policy_id = installment.policy_id
+            self.session.delete(pendency)
+            self.session.flush()
+            installment_id = installment.id
+            self.session.delete(installment)
+            self.session.flush()
+            remaining = self.session.scalar(
+                select(func.count(InstallmentModel.id)).where(
+                    InstallmentModel.policy_id == policy_id,
+                    InstallmentModel.id != installment_id,
+                )
+            )
+            if not remaining:
+                policy = self.session.get(PolicyModel, policy_id)
+                if policy is not None:
+                    self.session.delete(policy)
+            removed_pendencies += 1
+        if events or runs or removed_pendencies:
+            self.session.commit()
+        return {
+            "events": int(events),
+            "runs": int(runs),
+            "pendencies": removed_pendencies,
+        }
 
     def list_runs(
         self,
@@ -772,6 +931,7 @@ class SqlAlchemyStore:
                 resolved_count=run.resolved_count,
                 error=run.error,
                 evidence_path=run.evidence_path,
+                origin=run.origin,
             )
             for run, insurer in rows
         ]

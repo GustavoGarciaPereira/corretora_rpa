@@ -12,13 +12,20 @@ class PendencyService:
         self.store = store
         self.clock = clock
 
-    def update(self, pendency_id: int, update: PendencyUpdate, note: str = "") -> PendencyDetail:
+    def update(
+        self,
+        pendency_id: int,
+        update: PendencyUpdate,
+        note: str = "",
+        actor: str = "",
+    ) -> PendencyDetail:
         detail = self.store.update_pendency(
             pendency_id=pendency_id,
             update=update,
             note=note,
             now=self.clock.now(),
             today=self.clock.today(),
+            actor=actor,
         )
         if detail is None:
             raise NotFoundError("pendência não encontrada")
@@ -29,6 +36,7 @@ class PendencyService:
         pendency_id: int,
         status: WorkflowStatus,
         note: str = "",
+        actor: str = "",
     ) -> PendencyView:
         view = self.store.update_status(
             pendency_id=pendency_id,
@@ -36,10 +44,11 @@ class PendencyService:
             now=self.clock.now(),
             today=self.clock.today(),
             note=note,
+            actor=actor,
         )
         if view is None:
             raise NotFoundError("pendência não encontrada")
         return view
 
-    def mark_overdue(self) -> int:
-        return self.store.mark_overdue(self.clock.today(), self.clock.now())
+    def mark_overdue(self, actor: str = "sistema") -> int:
+        return self.store.mark_overdue(self.clock.today(), self.clock.now(), actor=actor)

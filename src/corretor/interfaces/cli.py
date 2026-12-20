@@ -61,7 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("mark-overdue", help="marca pendências abertas vencidas")
     sub.add_parser(
         "purge-evidence",
-        help="remove evidências além do período de retenção configurado",
+        help="remove evidências e dados antigos além da retenção configurada",
+    )
+    sub.add_parser(
+        "purge-data",
+        help="remove eventos/execuções e pendências fechadas antigas do banco",
     )
     backup = sub.add_parser("backup", help="gera uma cópia de segurança do banco SQLite")
     backup.add_argument(
@@ -158,6 +162,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "purge-evidence":
         count = container.purge_evidence()
         print(f"{count} evidência(s) removida(s)")
+        return 0
+
+    if args.command == "purge-data":
+        container.init_db()
+        purged = container.purge_expired_data()
+        print(
+            f"{purged.get('events', 0)} evento(s), {purged.get('runs', 0)} execução(ões), "
+            f"{purged.get('pendencies', 0)} pendência(s) antiga(s) removida(s)"
+        )
         return 0
 
     if args.command == "backup":

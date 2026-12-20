@@ -72,7 +72,13 @@ def test_mark_overdue_marca_apenas_vencidas_e_e_idempotente(container, store) ->
     overdue = next(view for view in views if view.workflow_status is WorkflowStatus.VENCIDA)
     detail = store.get_pendency_detail(overdue.id, today)
     assert detail is not None
-    assert any(event.note == "Vencimento ultrapassado" for event in detail.events)
+    overdue_event = next(
+        event for event in detail.events if event.note == "Vencimento ultrapassado"
+    )
+    assert overdue_event.actor == "sistema"
+    assert [(c.field, c.before, c.after) for c in overdue_event.changes] == [
+        ("workflow_status", "DETECTADA", "VENCIDA")
+    ]
 
     assert container.pendency_service(store).mark_overdue() == 0
 

@@ -8,6 +8,7 @@
         <th>Início</th>
         <th>Seguradora</th>
         <th>Status</th>
+        <th>Origem</th>
         {% if show_duration %}<th>Duração</th>{% endif %}
         <th>Itens</th>
         <th>Novas</th>
@@ -21,6 +22,7 @@
         <td data-label="Início"><div class="cell-value">{{ run.started_at|datetimebr }}</div></td>
         <td data-label="Seguradora"><div class="cell-value">{{ run.insurer_name }}</div></td>
         <td data-label="Status"><div class="cell-value"><span class="badge {{ run.status.css_class }}">{{ run.status.label }}</span></div></td>
+        <td data-label="Origem"><div class="cell-value">{{ run.origin_label }}</div></td>
         {% if show_duration %}
         <td data-label="Duração"><div class="cell-value">{{ run.duration_label }}</div></td>
         {% endif %}
@@ -54,7 +56,7 @@
         {% endif %}
       </tr>
       {% else %}
-      <tr class="empty-row"><td colspan="{{ (8 if show_errors else 7) if show_duration else (7 if show_errors else 6) }}" class="empty">Nenhuma coleta registrada para estes filtros.</td></tr>
+      <tr class="empty-row"><td colspan="{{ 7 + (1 if show_duration else 0) + (1 if show_errors else 0) }}" class="empty">Nenhuma coleta registrada para estes filtros.</td></tr>
       {% endfor %}
     </tbody>
   </table>

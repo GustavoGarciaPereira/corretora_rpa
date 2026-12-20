@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from corretor.application.dto import OPEN_FILTER
-from corretor.domain.enums import RunStatus
+from corretor.domain.enums import RunOrigin, RunStatus
 from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
@@ -72,7 +72,9 @@ def collect_now(
     require_local_for_auto_renew(request, container, auto_renew)
     filters = filters_from_query(insurer, status, q, kind)
     if container.settings.background_collection_enabled:
-        job = container.jobs.submit_all(include_discovery=True, auto_renew=auto_renew)
+        job = container.jobs.submit_all(
+            include_discovery=True, auto_renew=auto_renew, origin=RunOrigin.WEB.value
+        )
         return render_dashboard(
             templates,
             request,
@@ -83,7 +85,9 @@ def collect_now(
             job=job,
         )
 
-    outcomes = container.collect_all(auto_renew=auto_renew, wait_for_renewal=False)
+    outcomes = container.collect_all(
+        auto_renew=auto_renew, wait_for_renewal=False, origin=RunOrigin.WEB.value
+    )
     successes = sum(1 for outcome in outcomes if outcome.ok)
     partials = [outcome for outcome in outcomes if outcome.partial]
     attention_outcomes = [
@@ -174,7 +178,9 @@ def collect_one(
         )
         if manifest is None:
             raise HTTPException(status_code=404, detail=f"plugin não encontrado: {slug}")
-        job = container.jobs.submit_one(slug, name=manifest.name, auto_renew=auto_renew)
+        job = container.jobs.submit_one(
+            slug, name=manifest.name, auto_renew=auto_renew, origin=RunOrigin.WEB.value
+        )
         return render_dashboard(
             templates,
             request,
@@ -186,7 +192,9 @@ def collect_one(
         )
 
     try:
-        outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
+        outcome = container.collect(
+            slug, auto_renew=auto_renew, wait_for_renewal=False, origin=RunOrigin.WEB.value
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CollectionInProgressError:

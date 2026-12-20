@@ -27,5 +27,6 @@ class CollectionRunModel(Base):
     resolved_count: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str] = mapped_column(Text, default="")
     evidence_path: Mapped[str] = mapped_column(String(500), default="")
+    origin: Mapped[str] = mapped_column(String(32), default="")
 
     insurer: Mapped[InsurerModel] = relationship(back_populates="runs")

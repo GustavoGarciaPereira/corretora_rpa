@@ -8,6 +8,14 @@ from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.interfaces.web.app import create_app
 
 
+def _post(client, url, **kwargs):
+    if "corretor_csrf" not in client.cookies:
+        client.get("/health")
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers.setdefault("X-CSRF-Token", client.cookies.get("corretor_csrf", ""))
+    return client.post(url, headers=headers, **kwargs)
+
+
 def test_painel_coleta_e_workflow(settings) -> None:
     app = create_app(settings)
     with TestClient(app) as client:
@@ -47,7 +55,7 @@ def test_painel_coleta_e_workflow(settings) -> None:
         assert health_alias.status_code == 200
         assert health_alias.json()["database"] is True
 
-        collect = client.post("/collect")
+        collect = _post(client, "/collect")
         assert collect.status_code == 200
         assert "Coleta concluída" in collect.text
 
@@ -56,7 +64,8 @@ def test_painel_coleta_e_workflow(settings) -> None:
             views = store.list_pendencies(PendencyFilters(), container.clock.today())
             pendency_id = views[0].id
 
-        status_response = client.post(
+        status_response = _post(
+            client,
             f"/pendencies/{pendency_id}/status",
             data={"workflow_status": WorkflowStatus.EM_ANALISE.value},
         )
@@ -66,7 +75,8 @@ def test_painel_coleta_e_workflow(settings) -> None:
             assert detail is not None
             assert detail.view.workflow_status is WorkflowStatus.EM_ANALISE
 
-        update = client.post(
+        update = _post(
+            client,
             f"/pendencies/{pendency_id}",
             data={
                 "workflow_status": WorkflowStatus.AVISADA.value,
@@ -117,7 +127,7 @@ def test_renovacao_mostra_status_de_espera(settings, monkeypatch) -> None:
             "status",
             lambda: RenewalStatus("running", "navegador aberto"),
         )
-        response = client.post("/sessions/bradesco/renew")
+        response = _post(client, "/sessions/bradesco/renew")
         assert response.status_code == 200
         assert "Renovação em andamento" in response.text
         assert "Aguardando login" in response.text
@@ -132,7 +142,7 @@ def test_forcar_expiracao_remove_sessao_salva(settings) -> None:
             store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
         app.state.container.renewal.result_path.write_text("{}", encoding="utf-8")
 
-        response = client.post("/sessions/bradesco/expire", follow_redirects=False)
+        response = _post(client, "/sessions/bradesco/expire", follow_redirects=False)
         assert response.status_code == 303
         assert response.headers["location"] == "/sessions?expired=1"
         assert not settings.bradesco_state_path.exists()
@@ -162,7 +172,7 @@ def test_modal_de_sessao_expirada(settings, monkeypatch) -> None:
                 )
             ],
         )
-        response = client.post("/collect")
+        response = _post(client, "/collect")
         assert response.status_code == 200
         assert "A conexão com Bradesco Seguros precisa ser renovada." in response.text
         assert "modal-overlay" not in response.text
@@ -188,7 +198,7 @@ def test_painel_exibe_erro_completo_e_persistente(settings, monkeypatch) -> None
 
         monkeypatch.setattr(container.plugins, "get", lambda slug: BrokenAdapter())
 
-        collected = client.post("/collect")
+        collected = _post(client, "/collect")
         assert collected.status_code == 200
         assert "Atualizações pendentes" in collected.text
         assert "Não atualizada" in collected.text
@@ -225,7 +235,7 @@ def test_card_e_painel_compartilham_o_mesmo_estado(settings, monkeypatch) -> Non
                 raise AdapterError("portal indisponível")
 
         monkeypatch.setattr(container.plugins, "get", lambda slug: BrokenAdapter())
-        collected = client.post("/collect/demo")
+        collected = _post(client, "/collect/demo")
         assert collected.status_code == 200
 
         home = client.get("/")
@@ -282,11 +292,11 @@ def test_coletar_uma_seguradora(settings) -> None:
     with TestClient(app) as client:
         app.state.container.seed_demo()
 
-        response = client.post("/collect/demo")
+        response = _post(client, "/collect/demo")
         assert response.status_code == 200
         assert "Coleta concluída: Seguradora Demo." in response.text
 
-        missing = client.post("/collect/inexistente")
+        missing = _post(client, "/collect/inexistente")
         assert missing.status_code == 404
 
 
@@ -316,7 +326,7 @@ def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
             ),
         )
 
-        response = client.post("/plugins/bradesco/collect", follow_redirects=False)
+        response = _post(client, "/plugins/bradesco/collect", follow_redirects=False)
 
         assert response.status_code == 303
         assert response.headers["location"].startswith("/plugins?")
@@ -347,10 +357,10 @@ def test_coleta_manual_de_plugin_nao_bloqueia_por_renovacao(settings, monkeypatc
             )
 
         monkeypatch.setattr(container, "collect", fake_collect)
-        response = client.post("/plugins/bradesco/collect", follow_redirects=False)
+        response = _post(client, "/plugins/bradesco/collect", follow_redirects=False)
 
         assert response.status_code == 303
-        assert calls == {"auto_renew": True, "wait_for_renewal": False}
+        assert calls == {"auto_renew": True, "wait_for_renewal": False, "origin": "web"}
         page = client.get(response.headers["location"])
         assert "Reconectando em segundo plano" in page.text
         assert 'hx-get="/renewal/bradesco/status?mode=plugins"' in page.text
@@ -365,7 +375,7 @@ def test_coleta_manual_de_plugin_em_andamento_mostra_aviso(settings, monkeypatch
             raise CollectionInProgressError(f"coleta já em andamento: {slug}")
 
         monkeypatch.setattr(container, "collect", raise_busy)
-        response = client.post("/plugins/demo/collect", follow_redirects=False)
+        response = _post(client, "/plugins/demo/collect", follow_redirects=False)
 
         assert response.status_code == 303
         page = client.get(response.headers["location"])
@@ -381,7 +391,7 @@ def test_coleta_de_uma_seguradora_em_andamento_mostra_aviso(settings, monkeypatc
             raise CollectionInProgressError(f"coleta já em andamento: {slug}")
 
         monkeypatch.setattr(container, "collect", raise_busy)
-        response = client.post("/collect/demo")
+        response = _post(client, "/collect/demo")
 
         assert response.status_code == 200
         assert "Já existe uma coleta em andamento para demo" in response.text
@@ -396,13 +406,13 @@ def test_coleta_manual_de_plugin_inexistente_retorna_404(settings, monkeypatch) 
             raise NotFoundError(f"plugin não encontrado: {slug}")
 
         monkeypatch.setattr(container, "collect", raise_not_found)
-        assert client.post("/plugins/inexistente/collect").status_code == 404
+        assert _post(client, "/plugins/inexistente/collect").status_code == 404
 
 
 def test_painel_sem_plugin_ready_orienta_seguradoras(settings) -> None:
     app = create_app(settings)
     with TestClient(app) as client:
-        response = client.post("/collect")
+        response = _post(client, "/collect")
         assert response.status_code == 200
         assert "Nenhuma seguradora pronta para coletar" in response.text
         assert "Seguradoras" in response.text
@@ -432,7 +442,7 @@ def test_health_distingue_partial_de_failed(settings, monkeypatch) -> None:
             store.create_insurer("demo", "Seguradora Demo", "demo")
 
         monkeypatch.setattr(container.plugins, "get", lambda slug: PartialAdapter())
-        assert client.post("/collect/demo").status_code == 200
+        assert _post(client, "/collect/demo").status_code == 200
 
         health = client.get("/healthz").json()
         assert health["partial_insurers"] == ["demo"]
@@ -456,7 +466,7 @@ def test_collect_mostra_coleta_parcial(settings, monkeypatch) -> None:
                 )
             ],
         )
-        response = client.post("/collect")
+        response = _post(client, "/collect")
 
         assert response.status_code == 200
         assert "1 coleta parcial" in response.text
@@ -477,7 +487,7 @@ def test_collect_de_uma_seguradora_mostra_parcial(settings, monkeypatch) -> None
                 error="parcelas em atraso: timeout",
             ),
         )
-        response = client.post("/collect/bradesco")
+        response = _post(client, "/collect/bradesco")
 
         assert response.status_code == 200
         assert "Coleta parcial: Bradesco Seguros" in response.text
@@ -502,10 +512,10 @@ def test_collect_nao_bloqueia_e_mostra_renovacao(settings, monkeypatch) -> None:
             ]
 
         monkeypatch.setattr(container, "collect_all", fake_collect_all)
-        response = client.post("/collect")
+        response = _post(client, "/collect")
 
         assert response.status_code == 200
-        assert calls == {"auto_renew": True, "wait_for_renewal": False}
+        assert calls == {"auto_renew": True, "wait_for_renewal": False, "origin": "web"}
         assert "Reconectando" in response.text
         assert 'hx-get="/renewal/bradesco/status"' in response.text
         assert "modal-overlay" not in response.text
@@ -588,10 +598,10 @@ def test_retry_da_renovacao_nao_dispara_nova_renovacao(settings, monkeypatch) ->
             )
 
         monkeypatch.setattr(container, "collect", fake_collect)
-        response = client.post("/collect/bradesco?auto_renew=false")
+        response = _post(client, "/collect/bradesco?auto_renew=false")
 
         assert response.status_code == 200
-        assert calls == {"auto_renew": False, "wait_for_renewal": False}
+        assert calls == {"auto_renew": False, "wait_for_renewal": False, "origin": "web"}
         assert "Coleta concluída: Bradesco Seguros." in response.text
 
 
@@ -617,13 +627,15 @@ def test_status_inexistente_retorna_404(settings) -> None:
     app = create_app(settings)
 
     with TestClient(app) as client:
-        status = client.post(
+        status = _post(
+            client,
             "/pendencies/999999/status",
             data={"workflow_status": WorkflowStatus.DETECTADA.value},
         )
         assert status.status_code == 404
 
-        detail = client.post(
+        detail = _post(
+            client,
             "/pendencies/999999",
             data={"workflow_status": WorkflowStatus.DETECTADA.value},
         )
@@ -642,7 +654,8 @@ def test_filtro_precisa_de_acao_inclui_abertas_e_vencidas(settings) -> None:
             )
             target = views[0]
 
-        response = client.post(
+        response = _post(
+            client,
             f"/pendencies/{target.id}",
             data={"workflow_status": WorkflowStatus.VENCIDA.value},
             follow_redirects=False,

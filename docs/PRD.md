@@ -1,5 +1,12 @@
 # PRD: Automação do controle diário de parcelas pendentes nas seguradoras
 
+> **Decisão de escopo (2026-12-19): single-operator local.** O painel é operado
+> por uma única pessoa na máquina local (loopback ou VPN/SSH), sem autenticação
+> multiusuário, papéis ou acesso próprio de produtores nesta versão. O produtor
+> continua sendo um atributo da apólice para filtro e relatório, não um usuário
+> do sistema. Ficam fora do escopo atual login de produtor/gestor, escopo por
+> produtor e operação multi-corretora.
+
 ## 1. Alinhamento Estratégico
 
 * **Problema:** A equipe precisa entrar diariamente no portal de cada seguradora, com 4 a 5 cliques por consulta, para descobrir se há parcelas pendentes. O controle é fragmentado e manual, e uma parcela não percebida pode deixar o cliente sem cobertura e gerar perda de comissão.
@@ -11,12 +18,12 @@
 ## 2. Personas & Histórias de Usuário
 
 * **Persona Principal:** Operador de carteira da corretora, responsável por conferir pendências, acionar produtores/clientes e atualizar o controle.
-* **Personas Secundárias:** Produtor de seguros, que acompanha as pendências dos seus clientes; e gestor da corretora, que monitora volume, atrasos e confiabilidade da operação.
+* **Personas Secundárias:** Produtor de seguros (referência da carteira; não é usuário do sistema nesta versão); e gestor da corretora, que monitora volume, atrasos e confiabilidade da operação no painel local.
 * **User Stories:**
   * Como operador da corretora, eu quero uma lista consolidada das parcelas pendentes de todas as seguradoras para não precisar acessar cada portal diariamente.
   * Como operador, eu quero identificar o que é novo, o que está a vencer e o que já venceu para priorizar meu trabalho.
   * Como operador, eu quero registrar ação, novo vencimento, data limite e responsável para acompanhar o tratamento de cada pendência.
-  * Como produtor, eu quero visualizar as pendências dos meus clientes para orientá-los antes do vencimento.
+  * ~~Como produtor, eu quero visualizar as pendências dos meus clientes para orientá-los antes do vencimento.~~ *(Fora do escopo single-operator: o produtor é filtro da carteira, sem login próprio.)*
   * Como gestor, eu quero ver indicadores e o status da coleta de cada seguradora para confiar nos dados exibidos.
   * Como administrador, eu quero habilitar uma nova seguradora por configuração para ampliar a cobertura sem desenvolver uma nova funcionalidade.
 
@@ -48,7 +55,7 @@
 * Integração bidirecional com ERP/CRM; o MVP entrega painel próprio e exportação CSV.
 * Conciliação de comissões.
 * Outros tipos de pendência, como sinistros, renovações e documentos.
-* Multiusuário avançado e operação multi-corretora.
+* Multiusuário avançado, papéis/autenticação de equipe, login de produtor e operação multi-corretora (escopo single-operator local).
 * Aplicativo mobile.
 * Qualquer tentativa de contornar MFA, captcha ou mecanismos de segurança dos portais.
 
@@ -67,7 +74,7 @@
 * **Atualidade dos dados:** se a última coleta bem-sucedida de uma seguradora tiver mais de 26 horas, o painel deve indicar “dados desatualizados”.
 * **Falha explícita:** falha de coleta nunca pode ser exibida como ausência de pendências. Resultados parciais devem ser identificados como tais.
 * **Descarte:** a mudança para Descartada exige justificativa registrada e não reabre automaticamente se a parcela reaparecer; o caso deve ser sinalizado.
-* **Acesso:** operadores e gestores visualizam toda a carteira; produtores visualizam apenas seus clientes. Toda alteração deve ser auditável.
+* **Acesso:** operação single-operator local na máquina da corretora (loopback ou VPN/SSH); toda alteração de tratamento e coleta registra autor/origem e diff de campos para auditoria; produtor é atributo da carteira, não usuário.
 * **Privacidade:** CPF e demais dados pessoais devem ser mascarados quando não essenciais, com controle de acesso e retenção definida. As evidências de coleta são expurgadas após 90 dias por padrão (`EVIDENCE_RETENTION_DAYS`).
 * **Somente leitura:** nenhuma ação financeira ou alteração de apólice pode ser executada pela solução.
 * **Nova seguradora:** só pode ser ativada após validação de coleta e deve aparecer no painel de saúde com seu status.

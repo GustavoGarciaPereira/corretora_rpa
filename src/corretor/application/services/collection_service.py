@@ -78,13 +78,13 @@ class CollectionService:
             active=True,
         )
 
-    def collect(self, slug: str) -> CollectionOutcome:
+    def collect(self, slug: str, origin: str = "manual") -> CollectionOutcome:
         with self.locks.hold(slug) as acquired:
             if not acquired:
                 raise CollectionInProgressError(f"coleta já em andamento: {slug}")
-            return self._collect(slug)
+            return self._collect(slug, origin)
 
-    def _collect(self, slug: str) -> CollectionOutcome:
+    def _collect(self, slug: str, origin: str = "manual") -> CollectionOutcome:
         insurer = self.store.get_insurer_by_slug(slug)
         if insurer is None:
             raise NotFoundError(f"seguradora não cadastrada: {slug}")
@@ -96,7 +96,7 @@ class CollectionService:
             logger.warning("coleta manual de plugin em descoberta: %s", slug)
 
         started = self.clock.now()
-        run: CollectionRun = self.store.start_run(insurer.id, started)
+        run: CollectionRun = self.store.start_run(insurer.id, started, origin=origin)
         if run.id is None:
             raise AdapterError("não foi possível criar a execução de coleta")
 
@@ -150,7 +150,7 @@ class CollectionService:
                 completed_kinds=regularizable_kinds,
                 regularization_windows=fetched.completed_windows,
             )
-            stats = self.store.apply_diff(insurer.id, diff, started)
+            stats = self.store.apply_diff(insurer.id, diff, started, origin=origin)
             finished = self.clock.now()
             status = RunStatus.PARTIAL if fetched.is_partial or anomalies else RunStatus.SUCCESS
             self.store.finish_run(
@@ -197,7 +197,7 @@ class CollectionService:
                 evidence_path=raw_evidence_path,
             )
 
-    def collect_all(self) -> list[CollectionOutcome]:
+    def collect_all(self, origin: str = "manual") -> list[CollectionOutcome]:
         manifests = {manifest.slug: manifest for manifest in self.provider.manifests()}
         outcomes: list[CollectionOutcome] = []
         for insurer in self.store.list_active_insurers():
@@ -216,7 +216,7 @@ class CollectionService:
                 )
                 continue
             try:
-                outcomes.append(self.collect(insurer.slug))
+                outcomes.append(self.collect(insurer.slug, origin=origin))
             except CollectionInProgressError:
                 logger.info("coleta de %s já em andamento; ignorando nesta rodada", insurer.slug)
             except Exception as exc:  # noqa: BLE001

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     discovery_dir: Path = BASE_DIR / "data" / "discovery"
     evidence_retention_days: int = Field(default=90, ge=1)
     screenshot_retention_days: int = Field(default=7, ge=1)
+    data_retention_days: int = Field(default=365, ge=1)
+    closed_pendency_retention_days: int = Field(default=730, ge=1)
+    operator_name: str = "Operador local"
 
     enable_scheduler: bool = False
     scheduler_hour: int = 8

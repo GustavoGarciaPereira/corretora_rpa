@@ -317,3 +317,24 @@ def test_falha_apos_coleta_preserva_evidencia_bruta(container, store, monkeypatc
     error_document = json.loads(error_path.read_text(encoding="utf-8"))
     assert "falha ao aplicar diff" in error_document["error"]
     assert error_document["payload"]["raw_evidence_path"] == str(raw_path)
+
+
+def test_origem_da_coleta_web_e_registrada_no_run_e_diff(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticReportAdapter([raw(1, PendencyKind.PARCELA)], {PendencyKind.PARCELA})
+    service = service_for(container, store, adapter)
+
+    outcome = service.collect("demo", origin="web")
+
+    assert outcome.status is RunStatus.SUCCESS
+    run = store.list_runs(1)[0]
+    assert run.origin == "web"
+    assert run.origin_label == "Painel"
+    views = store.list_pendencies(PendencyFilters(), container.clock.today())
+    detail = store.get_pendency_detail(views[0].id, container.clock.today())
+    assert detail is not None
+    event = detail.events[-1]
+    assert event.actor == "coleta:web"
+    assert [(change.field, change.before, change.after) for change in event.changes] == [
+        ("workflow_status", "", "DETECTADA")
+    ]

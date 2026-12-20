@@ -4,11 +4,13 @@ Monitoramento diário de **parcelas pendentes** nas seguradoras, com painel
 consolidado, workflow de tratamento e arquitetura plug-and-play para novos
 portais.
 
-> **Status:** Etapa 0 concluída; operação real em andamento. Painel FastAPI +
-> Jinja/HTMX, loader de plugins, adapter demo, CLI e testes verdes. **Bradesco**
+> **Status:** Etapa 0 concluída; operação real em andamento (**single-operator
+> local** decidido em 2026-12-19). Painel FastAPI + Jinja/HTMX, loader de
+> plugins, adapter demo, CLI e testes verdes. **Bradesco**
 > e **Allianz** foram promovidos para `ready` em 2026-12-19 após coletas reais
 > `SUCCESS` (Bradesco: 6 itens/1 novo; Allianz: 5 itens/4 novos); os próximos
-> dias úteis ficam em sombra monitorada. A página `/sessions` mostra o status e
+> dias úteis ficam em sombra monitorada. CSRF, auditoria com ator/diff/origem e
+> retenção LGPD do banco/eventos estão ativos. A página `/sessions` mostra o status e
 > permite **renovar a sessão pelo navegador**, salvando o `state.json`
 > automaticamente. A coleta automática roda em dias úteis (com
 > `ENABLE_SCHEDULER=true`), distingue `PARTIAL` por fonte, bloqueia regularização
@@ -319,8 +321,11 @@ migração, backup e restore estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 `TIMEZONE`, `STALE_AFTER_HOURS`, `PLUGIN_PATHS`, `SEED_DEMO`,
 `BACKGROUND_COLLECTION_ENABLED`, `COLLECTION_TIMEOUT_S` (watchdog da coleta,
 padrão 900s), `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
-`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `BACKUP_DIR` (padrão
-`data/backups`), `BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`,
+`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `DATA_RETENTION_DAYS` (padrão 365
+para eventos/execuções), `CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730 para
+pendências fechadas inativas), `OPERATOR_NAME` (ator padrão da auditoria),
+`BACKUP_DIR` (padrão `data/backups`), `BACKUP_RETENTION_DAYS` (padrão 30),
+`LOG_LEVEL`,
 `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,
@@ -362,8 +367,10 @@ padrão 900s), `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
   exigem **loopback** por padrão (`SESSION_RENEWAL_LOCAL_ONLY=true`). O gate
   vale para `POST /collect`, `POST /collect/{slug}` e
   `POST /plugins/{slug}/collect` quando `auto_renew=true`.
-- `POST` de mudança de estado com `Origin` de outro site é rejeitado (403).
-  A autenticação/CSRF completos continuam na Etapa 2.
+- `POST` de mudança de estado com `Origin` de outro site é rejeitado (403) e
+  exige token CSRF double-submit (cookie `corretor_csrf` + `X-CSRF-Token` ou
+  campo `csrf_token` em formulários comuns). O token aparece no meta
+  `csrf-token` e é enviado automaticamente pelo JS do HTMX.
 - Com `ENVIRONMENT=production` (padrão), `/docs`, `/redoc` e
   `/openapi.json` ficam desabilitados. Atrás de proxy reverso, siga o
   [`docs/DEPLOY.md`](docs/DEPLOY.md) (`--proxy-headers` +
@@ -373,6 +380,15 @@ padrão 900s), `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
   nem domínios externos; scripts e estilos ficam em `static/`.
 - Exportações CSV neutralizam células iniciadas por `=`, `+`, `-`, `@` e a
   busca textual escapa `%`/`_`; `boleto_url` só aceita `http(s)`.
+- **Auditoria:** toda alteração de tratamento registra ator, diff dos campos e
+  motivo; toda coleta registra origem (`web`, `scheduler`, `cli`, `system`) em
+  `collection_runs` e nos eventos gerados pelo diff. O ator padrão vem de
+  `OPERATOR_NAME` (operação single-operator local).
+- **Retenção LGPD:** evidências seguem `EVIDENCE_RETENTION_DAYS`; eventos e
+  execuções antigas são expurgados por `DATA_RETENTION_DAYS` (365) e
+  pendências fechadas inativas por `CLOSED_PENDENCY_RETENTION_DAYS` (730) no
+  startup, na coleta diária e no `purge-evidence`. `purge-data` está
+  disponível na CLI.
 - A solução é read-only: não paga, não emite boleto e não altera apólices.
 - Não contorna MFA/captcha; quando necessário, a coleta aguarda intervenção
   humana.

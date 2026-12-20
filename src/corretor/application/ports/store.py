@@ -32,7 +32,9 @@ class Store(Protocol):
         self, slug: str, name: str, adapter: str, active: bool = True
     ) -> Insurer: ...
 
-    def start_run(self, insurer_id: int, started_at: datetime) -> CollectionRun: ...
+    def start_run(
+        self, insurer_id: int, started_at: datetime, origin: str = ""
+    ) -> CollectionRun: ...
 
     def finish_run(
         self,
@@ -53,7 +55,7 @@ class Store(Protocol):
     def load_snapshot(self, insurer_id: int) -> Snapshot: ...
 
     def apply_diff(
-        self, insurer_id: int, diff: DiffResult, collected_at: datetime
+        self, insurer_id: int, diff: DiffResult, collected_at: datetime, origin: str = ""
     ) -> ApplyStats: ...
 
     def list_pendencies(self, filters: PendencyFilters, today: date) -> list[PendencyView]: ...
@@ -74,6 +76,7 @@ class Store(Protocol):
         note: str,
         now: datetime,
         today: date,
+        actor: str = "",
     ) -> PendencyDetail | None: ...
 
     def update_status(
@@ -83,9 +86,10 @@ class Store(Protocol):
         now: datetime,
         today: date,
         note: str = "",
+        actor: str = "",
     ) -> PendencyView | None: ...
 
-    def mark_overdue(self, today: date, now: datetime) -> int: ...
+    def mark_overdue(self, today: date, now: datetime, actor: str = "sistema") -> int: ...
 
     def list_runs(
         self,
@@ -98,3 +102,5 @@ class Store(Protocol):
     def count_runs(self, filters: RunFilters | None = None) -> int: ...
 
     def list_insurer_health(self, stale_before: datetime) -> list[InsurerHealth]: ...
+
+    def purge_expired(self, data_cutoff: datetime, closed_cutoff: datetime) -> dict[str, int]: ...

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <!-- Evita que o htmx copie style/width/height inline, bloqueados pela CSP. -->
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "attributesToSettle": ["class"]}'>
+  <meta name="csrf-token" content="{{ request.state.csrf_token }}">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
 </head>

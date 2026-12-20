@@ -1,4 +1,13 @@
 (() => {
+  document.addEventListener("htmx:configRequest", (event) => {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const token = meta ? meta.getAttribute("content") || "" : "";
+    const headers = event.detail?.headers;
+    if (token && headers) {
+      headers["X-CSRF-Token"] = token;
+    }
+  });
+
   document.addEventListener(
     "submit",
     (event) => {

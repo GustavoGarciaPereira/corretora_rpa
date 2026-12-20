@@ -14,7 +14,7 @@ import corretor.plugins
 from corretor.application.dto import CollectionOutcome
 from corretor.application.services import CollectionService, PendencyService
 from corretor.domain.entities import PluginContext
-from corretor.domain.enums import RunStatus
+from corretor.domain.enums import RunOrigin, RunStatus
 
 from .allianz_renewal import AllianzRenewalManager
 from .clock import SystemClock
@@ -175,7 +175,9 @@ class Container:
                         active=True,
                     )
                 if insurer.last_success_at is None:
-                    self.collection_service(store).collect(manifest.slug)
+                    self.collection_service(store).collect(
+                        manifest.slug, origin=RunOrigin.SYSTEM.value
+                    )
 
     def _auto_renew_available(self, slug: str) -> bool:
         manager = self.renewals.get(slug)
@@ -237,12 +239,13 @@ class Container:
         *,
         auto_renew: bool = True,
         wait_for_renewal: bool = True,
+        origin: str = RunOrigin.CLI.value,
     ) -> CollectionOutcome:
         try:
             with self.session() as store:
                 service = self.collection_service(store)
                 service.ensure_insurer(slug)
-                outcome = service.collect(slug)
+                outcome = service.collect(slug, origin=origin)
             if (
                 outcome.status is not RunStatus.NEEDS_ATTENTION
                 or not auto_renew
@@ -256,7 +259,7 @@ class Container:
                 renewal = manager.auto_renew()
                 if renewal.status == "success":
                     with self.session() as store:
-                        outcome = self.collection_service(store).collect(slug)
+                        outcome = self.collection_service(store).collect(slug, origin=origin)
                 return outcome
             if self._start_auto_renew(slug):
                 return replace(outcome, renewal_started=True)
@@ -269,10 +272,11 @@ class Container:
         *,
         auto_renew: bool = True,
         wait_for_renewal: bool = True,
+        origin: str = RunOrigin.CLI.value,
     ) -> list[CollectionOutcome]:
         try:
             with self.session() as store:
-                outcomes = self.collection_service(store).collect_all()
+                outcomes = self.collection_service(store).collect_all(origin=origin)
             if not auto_renew:
                 return outcomes
             renewable = [
@@ -303,7 +307,7 @@ class Container:
                 if renewed:
                     logger.info("sessão renovada automaticamente; repetindo coleta")
                     with self.session() as store:
-                        outcomes = self.collection_service(store).collect_all()
+                        outcomes = self.collection_service(store).collect_all(origin=origin)
                 return outcomes
             started: set[str] = set()
             for slug in renewable_slugs:
@@ -349,13 +353,36 @@ class Container:
                 screenshots_removed,
                 discovery_removed,
             )
+        try:
+            self.purge_expired_data()
+        except Exception:  # noqa: BLE001 - retenção não pode derrubar a coleta/startup
+            logger.exception("falha no expurgo de dados antigos do banco")
         return removed
+
+    def purge_expired_data(self) -> dict[str, int]:
+        now = self.clock.now()
+        data_cutoff = now - timedelta(days=self.settings.data_retention_days)
+        closed_cutoff = now - timedelta(days=self.settings.closed_pendency_retention_days)
+        with self.session() as store:
+            purged = store.purge_expired(data_cutoff, closed_cutoff)
+        if any(purged.values()):
+            logger.info(
+                "expurgo do banco: %s evento(s), %s execução(ões), %s pendência(s) antiga(s)",
+                purged.get("events", 0),
+                purged.get("runs", 0),
+                purged.get("pendencies", 0),
+            )
+        return purged
 
     def stale_before(self) -> datetime:
         return self.clock.now() - timedelta(hours=self.settings.stale_after_hours)
 
     def run_daily_job(self) -> None:
-        job = self.jobs.submit_all(include_discovery=False, auto_renew=True)
+        job = self.jobs.submit_all(
+            include_discovery=False,
+            auto_renew=True,
+            origin=RunOrigin.SCHEDULER.value,
+        )
         finished = self.jobs.wait(job.id, timeout=self.settings.collection_timeout_s + 60)
         outcomes = list(finished.outcomes) if finished is not None else []
         if finished is None or not finished.terminal:

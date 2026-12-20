@@ -5,7 +5,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +23,7 @@ from .access import (
     is_local_request,
     origin_is_same_site,
 )
+from .csrf import CSRF_COOKIE, new_csrf_token, require_csrf, valid_csrf_token
 from .filters import register_filters
 from .routes import ROUTERS
 
@@ -177,6 +178,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     @app.middleware("http")
+    async def csrf_cookie(request: Request, call_next):
+        existing = request.cookies.get(CSRF_COOKIE)
+        token = existing if valid_csrf_token(existing) else new_csrf_token()
+        request.state.csrf_token = token
+        response = await call_next(request)
+        if existing != token:
+            response.set_cookie(
+                CSRF_COOKIE,
+                token,
+                httponly=True,
+                samesite="strict",
+                secure=request.url.scheme == "https",
+                path="/",
+            )
+        return response
+
+    @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
         for name, value in _SECURITY_HEADERS.items():
@@ -214,6 +232,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(url="/static/favicon.svg", status_code=308)
 
     for router in ROUTERS:
-        app.include_router(router)
+        app.include_router(router, dependencies=[Depends(require_csrf)])
 
     return app

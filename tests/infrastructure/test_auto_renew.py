@@ -9,7 +9,7 @@ class FakeCollectionService:
     def __init__(self) -> None:
         self.calls = 0
 
-    def collect_all(self):
+    def collect_all(self, origin: str = "cli"):
         self.calls += 1
         if self.calls == 1:
             return [
@@ -90,7 +90,7 @@ class FakeSingleCollectionService:
     def ensure_insurer(self, slug: str) -> None:
         pass
 
-    def collect(self, slug: str) -> CollectionOutcome:
+    def collect(self, slug: str, origin: str = "cli") -> CollectionOutcome:
         self.calls += 1
         return CollectionOutcome(
             insurer_slug=slug,

@@ -114,6 +114,7 @@
     {% if manifest.status != 'disabled' %}
     <div class="actions">
       <form method="post" action="/plugins/{{ manifest.slug }}/collect">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
         <button class="btn" type="submit">Coletar agora</button>
       </form>
       {% if manifest.status == 'discovery' %}

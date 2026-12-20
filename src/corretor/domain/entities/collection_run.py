@@ -17,4 +17,5 @@ class CollectionRun:
     resolved_count: int = 0
     error: str = ""
     evidence_path: str = ""
+    origin: str = ""
     id: int | None = None

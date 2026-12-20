@@ -85,6 +85,7 @@
     <div class="panel-header"><strong>Tratamento</strong></div>
     <form id="pendency-form" class="panel-body form-grid" method="post"
           action="/pendencies/{{ p.id }}" data-dirty-check>
+      <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
       {% set selected_status = fv.get('workflow_status') or p.workflow_status.value %}
       <div>
         <label for="workflow_status">Status</label>
@@ -154,7 +155,18 @@
             {% if event.from_status %}{{ event.from_status.label }} → {% endif %}
             <strong>{{ event.to_status.label }}</strong>
           </div>
+          {% if event.actor %}<div class="muted small">por {{ event.actor }}</div>{% endif %}
           {% if event.note %}<div class="muted">{{ event.note }}</div>{% endif %}
+          {% if event.changes %}
+          <ul class="muted small">
+            {% for change in event.changes %}
+            <li>
+              {{ change_labels.get(change.field, change.field) }}:
+              {{ change.before or "—" }} → {{ change.after or "—" }}
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
         </div>
       </li>
       {% else %}

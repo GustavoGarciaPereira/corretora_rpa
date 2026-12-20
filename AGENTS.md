@@ -95,6 +95,11 @@ define **como** implementar com segurança.
   Validar termos de uso antes de habilitar.
 - **NUNCA** commitar `.env`, banco, evidências ou dumps. Segredos vivem em
   variáveis de ambiente / cofre; no código, apenas referências.
+- **Operação single-operator local** (decisão de 2026-12-19): sem auth/papéis
+  multiusuário; produtor é atributo da apólice. Todo `POST` exige CSRF
+  double-submit (cookie HttpOnly `corretor_csrf` + `X-CSRF-Token` ou campo
+  `csrf_token`; HTMX envia pelo meta `csrf-token` no `app.js`) além da
+  checagem de `Origin`.
 - A raiz do repositório Git é `/home/gustavo` (a home inteira). **Nunca** rodar
   `git add .` ou `git add -A` a partir da home. Adicionar caminhos explícitos:
   `git add rpas/corretor/...`.
@@ -102,7 +107,13 @@ define **como** implementar com segurança.
   devem ser **fictícios e anonimizados**; mascarar CPF no painel; definir
   retenção de evidências (padrão: 90 dias). O domínio não persiste CPF hoje;
   quando um campo CPF chegar à UI, use o filtro Jinja `mask_cpf`
-  (`123.***.***-01`) e nunca renderize o valor cru.
+  (`123.***.***-01`) e nunca renderize o valor cru. Retenção do banco:
+  eventos/execuções além de `DATA_RETENTION_DAYS` (padrão 365) e pendências
+  fechadas inativas além de `CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730) são
+  expurgados no startup/coleta diária/`purge-evidence` e por `purge-data`.
+- Auditoria: `pendency_events` guarda `actor`, `changes` (JSON de diff), nota
+  e status; `collection_runs` guarda `origin` (`cli`/`web`/`scheduler`/
+  `system`). O ator padrão vem de `OPERATOR_NAME`. Nunca logar payload bruto.
 - Não contornar autenticação. Se o portal exigir MFA/captcha, a execução vira
   `AGUARDANDO_INTERVENCAO` e um humano conclui o login.
 - A coleta é **read-only**. Nenhum adapter pode clicar em pagar/emitir.
@@ -402,11 +413,11 @@ Regras obrigatórias:
 | Tabela | Campos principais |
 |---|---|
 | `insurers` | `id`, `slug` UNIQUE, `name`, `adapter`, `active`, `last_run_at`, `last_success_at` |
-| `collection_runs` | `id`, `insurer_id`, `status`, `started_at`, `finished_at`, `items_found`, `new_count`, `resolved_count`, `error`, `evidence_path` |
+| `collection_runs` | `id`, `insurer_id`, `status`, `started_at`, `finished_at`, `items_found`, `new_count`, `resolved_count`, `error`, `evidence_path`, `origin` |
 | `policies` | `id`, `insurer_id`, `kind`, `policy_number`, `insured_name`, `branch`, `producer`; UNIQUE (`insurer_id`, `kind`, `policy_number`) |
 | `installments` | `id`, `policy_id`, `number`, `due_date`, `amount_cents`, `boleto_url`, `boleto_code`, `external_id`, `alerts`, `payment_method`, `adjusted_vigency`, `insurer_status`, `is_active`, `first_seen_at`, `last_seen_at`; UNIQUE (`policy_id`, `number`, `due_date`) |
 | `pendencies` | `id`, `installment_id` UNIQUE, `workflow_status`, `action`, `action_date`, `new_due_date`, `deadline`, `assigned_to`, `notes`, timestamps |
-| `pendency_events` | `id`, `pendency_id`, `from_status`, `to_status`, `note`, `created_at` (auditoria) |
+| `pendency_events` | `id`, `pendency_id`, `from_status`, `to_status`, `note`, `actor`, `changes` (diff JSON), `created_at` (auditoria) |
 
 Convenções:
 
@@ -540,7 +551,9 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
 - Página de detalhe da pendência: campos preenchidos primeiro, campos vazios
   em “Ver campos vazios”, `ID externo` em “Detalhes técnicos”, ajuda de status
   e **“Motivo da alteração”** obrigatório ao escolher `Descartada` (validado no
-  browser e no servidor, registrado no histórico). Aviso de alterações não
+  browser e no servidor, registrado no histórico). O histórico mostra ator e
+  diff dos campos; `/runs` mostra a origem da coleta (`Painel`, `Agendador`,
+  `Manual (CLI)`). Aviso de alterações não
   salvas (`beforeunload` + indicador) e barra de salvar fixa no mobile.
   Erro de validação aparece inline (HTTP 400) preservando os valores digitados.
 - Planilha em largura total (`container-wide`) e densidade compacta, com
@@ -622,6 +635,7 @@ uv run python -m corretor.cli seed          # demo + dados fictícios
 uv run python -m corretor.cli collect all   # coleta manual
 uv run python -m corretor.cli collect bradesco  # exige sessão salva
 uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
+uv run python -m corretor.cli purge-data    # aplica só a retenção do banco
 uv run python -m corretor.cli backup        # copia o SQLite (opcional: destino)
 uv run python -m corretor.cli plugins       # lista plugins e erros
 uv run uvicorn corretor.main:app --reload   # apenas desenvolvimento
@@ -655,8 +669,10 @@ Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
 `PLUGIN_PATHS`, `SEED_DEMO`, `BACKGROUND_COLLECTION_ENABLED`,
 `COLLECTION_TIMEOUT_S`, `SNAPSHOT_ANOMALY_MIN_ITEMS` (padrão 4),
-`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `BACKUP_DIR`,
-`BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`, `BRADESCO_STATE_PATH`,
+`SNAPSHOT_ANOMALY_DROP_RATIO` (padrão 0.5), `DATA_RETENTION_DAYS` (padrão 365),
+`CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730), `OPERATOR_NAME`,
+`BACKUP_DIR`, `BACKUP_RETENTION_DAYS` (padrão 30), `LOG_LEVEL`,
+`BRADESCO_STATE_PATH`,
 `BRADESCO_ENDPOINT`, `BRADESCO_PROPOSALS_ENDPOINT`,
 `BRADESCO_CONSULTA_EXPRESSA_URL`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_PRESTACOES_DAYS`,
@@ -761,7 +777,9 @@ menu acima; o estado é salvo quando a tela legada carregar.
   - atualização de status gera evento;
   - página inicial e partial HTMX respondem 200;
   - filtros e exportação CSV;
-  - loader de plugins descobre `demo`, ignora `_template` e isola plugin quebrado.
+  - loader de plugins descobre `demo`, ignora `_template` e isola plugin quebrado;
+  - CSRF rejeita POST sem token/inválido e aceita header/campo válidos;
+  - auditoria registra ator/diff/origem da coleta e retenção expurga dados antigos.
 - Testes de mutação de HTML entram junto com o primeiro adapter real.
 - Mudanças de UI/HTMX: rodar o E2E da skill `corretor-e2e`; para escrita,
   copiar o SQLite para `/tmp` e usar `EVIDENCE_DIR` temporário.

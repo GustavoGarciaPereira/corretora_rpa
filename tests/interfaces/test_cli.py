@@ -67,6 +67,17 @@ def test_cli_purge_evidence(monkeypatch, tmp_path, capsys) -> None:
     assert "1 evidência(s) removida(s)" in capsys.readouterr().out
 
 
+def test_cli_purge_data_executa_comando(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("DISCOVERY_DIR", str(tmp_path / "discovery"))
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backups"))
+
+    assert main(["purge-data"]) == 0
+    output = capsys.readouterr().out
+    assert "evento(s)" in output and "pendência(s)" in output
+
+
 def test_cli_backup_cria_arquivo(monkeypatch, tmp_path, capsys) -> None:
     backups = tmp_path / "backups"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")

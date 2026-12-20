@@ -67,6 +67,7 @@
         <summary class="small muted">Opções de teste</summary>
         <form method="post" action="/sessions/{{ item.slug }}/expire"
               data-confirm="Remover a conexão salva de {{ item.name }}?">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
           <button class="btn danger" type="submit">
             Forçar expiração da conexão
           </button>

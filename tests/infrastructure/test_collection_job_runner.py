@@ -16,12 +16,21 @@ class FakeHost:
         self.insurers = insurers
         self.outcomes = outcomes or {}
         self.calls: list[tuple] = []
+        self.origins: list[str] = []
 
     def collectable_insurers(self, *, include_discovery: bool = False) -> list[tuple[str, str]]:
         self.calls.append(("collectable", include_discovery))
         return list(self.insurers)
 
-    def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+    def collect(
+        self,
+        slug: str,
+        *,
+        auto_renew: bool = True,
+        wait_for_renewal: bool = True,
+        origin: str = "web",
+    ):
+        self.origins.append(origin)
         self.calls.append((slug, auto_renew, wait_for_renewal))
         status = self.outcomes.get(slug, RunStatus.SUCCESS)
         return CollectionOutcome(
@@ -104,7 +113,14 @@ def test_runner_nao_cria_job_duplicado_enquanto_roda() -> None:
     release = threading.Event()
 
     class BlockingHost(FakeHost):
-        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        def collect(
+            self,
+            slug: str,
+            *,
+            auto_renew: bool = True,
+            wait_for_renewal: bool = True,
+            origin: str = "web",
+        ):
             started.set()
             release.wait(timeout=5)
             return super().collect(
@@ -136,7 +152,14 @@ def test_runner_enfileira_pedido_diferente_em_vez_de_descartar() -> None:
     release = threading.Event()
 
     class BlockingHost(FakeHost):
-        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        def collect(
+            self,
+            slug: str,
+            *,
+            auto_renew: bool = True,
+            wait_for_renewal: bool = True,
+            origin: str = "web",
+        ):
             if slug == "alfa":
                 started.set()
                 release.wait(timeout=5)
@@ -178,7 +201,14 @@ def test_runner_timeout_marca_falha_e_aborta_coleta() -> None:
     aborted: list[str] = []
 
     class StuckHost(FakeHost):
-        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        def collect(
+            self,
+            slug: str,
+            *,
+            auto_renew: bool = True,
+            wait_for_renewal: bool = True,
+            origin: str = "web",
+        ):
             started.set()
             release.wait(timeout=5)
             return super().collect(
@@ -213,7 +243,14 @@ def test_runner_shutdown_falha_jobs_na_fila() -> None:
     release = threading.Event()
 
     class BlockingHost(FakeHost):
-        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        def collect(
+            self,
+            slug: str,
+            *,
+            auto_renew: bool = True,
+            wait_for_renewal: bool = True,
+            origin: str = "web",
+        ):
             started.set()
             release.wait(timeout=5)
             return super().collect(
@@ -291,7 +328,14 @@ def test_runner_descarta_jobs_antigos_e_preserva_os_recentes(monkeypatch) -> Non
 
 def test_runner_converte_excecao_em_resultado_falho() -> None:
     class BrokenHost(FakeHost):
-        def collect(self, slug: str, *, auto_renew: bool = True, wait_for_renewal: bool = True):
+        def collect(
+            self,
+            slug: str,
+            *,
+            auto_renew: bool = True,
+            wait_for_renewal: bool = True,
+            origin: str = "web",
+        ):
             raise RuntimeError("portal caiu")
 
     host = BrokenHost([("alfa", "Alfa")])

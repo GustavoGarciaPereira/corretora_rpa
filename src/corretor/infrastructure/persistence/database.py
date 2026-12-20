@@ -68,7 +68,7 @@ class Database:
         config = self._alembic_config()
         tables = set(inspect(self.engine).get_table_names())
         if "alembic_version" not in tables and "insurers" in tables:
-            command.stamp(config, "head")
+            command.stamp(config, "0001_baseline")
         command.upgrade(config, "head")
         if self._sqlite_path is not None:
             secure_file(self._sqlite_path)

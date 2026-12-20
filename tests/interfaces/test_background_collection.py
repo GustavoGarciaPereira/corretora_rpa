@@ -10,6 +10,14 @@ from corretor.domain.enums import CollectionJobStatus, RunStatus
 from corretor.interfaces.web.app import create_app
 
 
+def _post(client, url, **kwargs):
+    if "corretor_csrf" not in client.cookies:
+        client.get("/health")
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers.setdefault("X-CSRF-Token", client.cookies.get("corretor_csrf", ""))
+    return client.post(url, headers=headers, **kwargs)
+
+
 def _async_settings(settings):
     return settings.model_copy(update={"background_collection_enabled": True})
 
@@ -35,7 +43,7 @@ def test_collect_em_background_retorna_status_e_atualiza_painel(settings, monkey
 
         monkeypatch.setattr(container, "collect", slow_collect)
 
-        response = client.post("/collect")
+        response = _post(client, "/collect")
         assert response.status_code == 200
         assert "Atualizando dados" in response.text or "Aguardando na fila" in response.text
 
@@ -89,7 +97,7 @@ def test_collect_one_em_background(settings, monkeypatch) -> None:
 
         monkeypatch.setattr(container, "collect", fake_collect)
 
-        response = client.post("/collect/demo?auto_renew=false")
+        response = _post(client, "/collect/demo?auto_renew=false")
         assert response.status_code == 200
         assert (
             "Atualizando dados" in response.text
@@ -103,7 +111,7 @@ def test_collect_one_em_background(settings, monkeypatch) -> None:
         assert finished is not None
         assert finished.status is CollectionJobStatus.SUCCESS
         assert [outcome.insurer_slug for outcome in finished.outcomes] == ["demo"]
-        assert calls == {"auto_renew": False, "wait_for_renewal": True}
+        assert calls == {"auto_renew": False, "wait_for_renewal": True, "origin": "web"}
 
 
 def test_status_de_job_inexistente_retorna_404(settings) -> None:
@@ -144,7 +152,7 @@ def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
 
         monkeypatch.setattr(container, "collect", fake_collect)
 
-        response = client.post("/plugins/demo/collect", follow_redirects=False)
+        response = _post(client, "/plugins/demo/collect", follow_redirects=False)
         assert response.status_code == 303
         location = response.headers["location"]
         assert location.startswith("/plugins?job_id=")
@@ -154,7 +162,7 @@ def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
         finished = container.jobs.wait(job.id, timeout=5)
         assert finished is not None
         assert finished.status is CollectionJobStatus.SUCCESS
-        assert calls == {"auto_renew": True, "wait_for_renewal": True}
+        assert calls == {"auto_renew": True, "wait_for_renewal": True, "origin": "web"}
 
         page = client.get(location)
         assert page.status_code == 200

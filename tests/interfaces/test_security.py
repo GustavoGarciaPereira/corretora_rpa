@@ -17,6 +17,14 @@ from corretor.interfaces.web.access import (
 from corretor.interfaces.web.app import create_app
 
 
+def _post(client, url, **kwargs):
+    if "corretor_csrf" not in client.cookies:
+        client.get("/health")
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers.setdefault("X-CSRF-Token", client.cookies.get("corretor_csrf", ""))
+    return client.post(url, headers=headers, **kwargs)
+
+
 def local_only_settings(settings):
     return settings.model_copy(update={"session_renewal_local_only": True})
 
@@ -25,16 +33,16 @@ def test_auto_renew_bloqueado_fora_do_loopback(settings) -> None:
     app = create_app(local_only_settings(settings))
 
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
-        assert client.post("/collect?auto_renew=true").status_code == 403
-        assert client.post("/collect/demo?auto_renew=true").status_code == 403
-        assert client.post("/plugins/demo/collect?auto_renew=true").status_code == 403
+        assert _post(client, "/collect?auto_renew=true").status_code == 403
+        assert _post(client, "/collect/demo?auto_renew=true").status_code == 403
+        assert _post(client, "/plugins/demo/collect?auto_renew=true").status_code == 403
 
 
 def test_coleta_bloqueada_fora_do_loopback_mesmo_sem_auto_renew(settings) -> None:
     app = create_app(local_only_settings(settings))
 
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
-        response = client.post("/collect/demo?auto_renew=false")
+        response = _post(client, "/collect/demo?auto_renew=false")
         assert response.status_code == 403
         assert response.json()["detail"] == LOCAL_ONLY_DETAIL
 
@@ -45,7 +53,7 @@ def test_painel_bloqueado_fora_do_loopback(settings) -> None:
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
         assert client.get("/").status_code == 403
         assert client.get("/export.csv").status_code == 403
-        assert client.post("/mark-overdue").status_code == 403
+        assert _post(client, "/mark-overdue").status_code == 403
         assert client.get("/health").status_code == 200
 
         html = client.get("/", headers={"Accept": "text/html"})
@@ -107,7 +115,8 @@ def test_host_forjado_rejeitado_contra_dns_rebinding(settings) -> None:
         assert client.get("/", headers=forged).status_code == 403
         assert client.get("/export.csv", headers=forged).status_code == 403
         assert client.get("/health", headers=forged).status_code == 403
-        tampered = client.post(
+        tampered = _post(
+            client,
             "/mark-overdue",
             headers={"Host": "attacker.example:8000", "Origin": "http://attacker.example:8000"},
         )
@@ -149,7 +158,7 @@ def test_auto_renew_permitido_no_loopback(settings) -> None:
     app = create_app(local_only_settings(settings))
 
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
-        response = client.post("/collect")
+        response = _post(client, "/collect")
         assert response.status_code == 200
 
 
@@ -157,20 +166,20 @@ def test_origin_de_terceiro_rejeitada_em_post(settings) -> None:
     app = create_app(settings)
 
     with TestClient(app) as client:
-        rejected = client.post("/mark-overdue", headers={"Origin": "https://evil.example"})
+        rejected = _post(client, "/mark-overdue", headers={"Origin": "https://evil.example"})
         assert rejected.status_code == 403
         assert "Origem não permitida" in rejected.text
 
-        null_origin = client.post("/mark-overdue", headers={"Origin": "null"})
+        null_origin = _post(client, "/mark-overdue", headers={"Origin": "null"})
         assert null_origin.status_code == 403
 
-        invalid_port = client.post("/mark-overdue", headers={"Origin": "http://testserver:bad"})
+        invalid_port = _post(client, "/mark-overdue", headers={"Origin": "http://testserver:bad"})
         assert invalid_port.status_code == 403
 
-        no_origin = client.post("/mark-overdue")
+        no_origin = _post(client, "/mark-overdue")
         assert no_origin.status_code == 200
 
-        same_origin = client.post("/mark-overdue", headers={"Origin": "http://testserver"})
+        same_origin = _post(client, "/mark-overdue", headers={"Origin": "http://testserver"})
         assert same_origin.status_code == 200
 
 
@@ -186,7 +195,8 @@ def test_x_forwarded_for_nao_burla_gate_de_loopback(settings) -> None:
     app = create_app(local_only_settings(settings))
 
     with TestClient(app, client=("10.0.0.5", 50000)) as client:
-        response = client.post(
+        response = _post(
+            client,
             "/sessions/bradesco/renew",
             headers={"X-Forwarded-For": "127.0.0.1"},
         )
@@ -249,7 +259,7 @@ def test_exportacao_neutraliza_formulas(settings, monkeypatch) -> None:
         container = app.state.container
         container.seed_demo()
         monkeypatch.setattr(container.plugins, "get", lambda slug: FormulaAdapter())
-        client.post("/collect/demo?auto_renew=false")
+        _post(client, "/collect/demo?auto_renew=false")
 
         exports = (client.get("/export.csv"), client.get("/export-planilha.csv"))
         for response in exports:
@@ -273,7 +283,7 @@ def test_erro_de_coleta_com_url_sensivel_e_redigido(settings, monkeypatch) -> No
         container.seed_demo()
         monkeypatch.setattr(container.plugins, "get", lambda slug: UrlErrorAdapter())
 
-        response = client.post("/collect/demo?auto_renew=false")
+        response = _post(client, "/collect/demo?auto_renew=false")
         assert response.status_code == 200
 
         with container.session() as store:
@@ -296,7 +306,7 @@ def test_boleto_com_scheme_perigoso_nao_vira_link(settings, monkeypatch) -> None
         container.seed_demo()
         monkeypatch.setattr(container.plugins, "get", lambda slug: MaliciousBoletoAdapter())
 
-        collected = client.post("/collect/demo?auto_renew=false")
+        collected = _post(client, "/collect/demo?auto_renew=false")
         assert collected.status_code == 200
         assert "javascript:alert" not in collected.text
 

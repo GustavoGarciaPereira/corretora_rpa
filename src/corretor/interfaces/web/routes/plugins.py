@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from corretor.domain.enums import RunStatus
+from corretor.domain.enums import RunOrigin, RunStatus
 from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.persistence import SqlAlchemyStore
@@ -89,12 +89,16 @@ def collect_plugin(
         )
         if manifest is None:
             raise HTTPException(status_code=404, detail=f"plugin não encontrado: {slug}")
-        job = container.jobs.submit_one(slug, name=manifest.name, auto_renew=auto_renew)
+        job = container.jobs.submit_one(
+            slug, name=manifest.name, auto_renew=auto_renew, origin=RunOrigin.WEB.value
+        )
         query = urlencode({"job_id": job.id})
         return RedirectResponse(url=f"/plugins?{query}", status_code=303)
 
     try:
-        outcome = container.collect(slug, auto_renew=auto_renew, wait_for_renewal=False)
+        outcome = container.collect(
+            slug, auto_renew=auto_renew, wait_for_renewal=False, origin=RunOrigin.WEB.value
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CollectionInProgressError:

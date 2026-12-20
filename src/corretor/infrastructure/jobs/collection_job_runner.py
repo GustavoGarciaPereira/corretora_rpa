@@ -26,6 +26,7 @@ class CollectionJobHost(Protocol):
         *,
         auto_renew: bool = True,
         wait_for_renewal: bool = True,
+        origin: str = "web",
     ) -> CollectionOutcome: ...
 
 
@@ -37,6 +38,7 @@ class _JobRequest:
     name: str = ""
     include_discovery: bool = True
     auto_renew: bool = True
+    origin: str = "web"
 
 
 def _now() -> datetime:
@@ -181,6 +183,7 @@ class CollectionJobRunner:
         *,
         include_discovery: bool = True,
         auto_renew: bool = True,
+        origin: str = "web",
     ) -> CollectionJob:
         with self._lock:
             active = self._find_active_locked(kind="all", include_discovery=include_discovery)
@@ -197,6 +200,7 @@ class CollectionJobRunner:
                 kind="all",
                 include_discovery=include_discovery,
                 auto_renew=auto_renew,
+                origin=origin,
             )
             return self._enqueue_locked(job, request)
 
@@ -206,6 +210,7 @@ class CollectionJobRunner:
         *,
         name: str = "",
         auto_renew: bool = True,
+        origin: str = "web",
     ) -> CollectionJob:
         with self._lock:
             active = self._find_active_locked(kind="one", slug=slug)
@@ -226,6 +231,7 @@ class CollectionJobRunner:
                 slug=slug,
                 name=name or slug,
                 auto_renew=auto_renew,
+                origin=origin,
             )
             return self._enqueue_locked(job, request)
 
@@ -286,9 +292,16 @@ class CollectionJobRunner:
                     request.job_id,
                     request.include_discovery,
                     request.auto_renew,
+                    request.origin,
                 )
             else:
-                self._run_one(request.job_id, request.slug, request.name, request.auto_renew)
+                self._run_one(
+                    request.job_id,
+                    request.slug,
+                    request.name,
+                    request.auto_renew,
+                    request.origin,
+                )
         except Exception as exc:  # noqa: BLE001 - o job não pode morrer sem status
             logger.exception("job de coleta %s falhou", request.job_id)
             detail = " ".join(str(exc).split())
@@ -299,7 +312,7 @@ class CollectionJobRunner:
                 error=f"falha inesperada: {exc.__class__.__name__}: {detail}",
             )
 
-    def _run_all(self, job_id: str, include_discovery: bool, auto_renew: bool) -> None:
+    def _run_all(self, job_id: str, include_discovery: bool, auto_renew: bool, origin: str) -> None:
         deadline = time.monotonic() + self._timeout_s
         insurers = self._host.collectable_insurers(include_discovery=include_discovery)
         self._update(job_id, total=len(insurers))
@@ -328,7 +341,7 @@ class CollectionJobRunner:
                 current_name=name,
             )
             remaining = deadline - time.monotonic()
-            outcome, kind = self._collect_with_timeout(slug, name, auto_renew, remaining)
+            outcome, kind = self._collect_with_timeout(slug, name, auto_renew, remaining, origin)
             outcomes.append(outcome)
             self._update(
                 job_id,
@@ -353,7 +366,7 @@ class CollectionJobRunner:
                 return
         self._finish(job_id, outcomes=outcomes, status=_status_for(outcomes))
 
-    def _run_one(self, job_id: str, slug: str, name: str, auto_renew: bool) -> None:
+    def _run_one(self, job_id: str, slug: str, name: str, auto_renew: bool, origin: str) -> None:
         insurer_list = self._host.collectable_insurers(include_discovery=True)
         label = next((item[1] for item in insurer_list if item[0] == slug), name or slug)
         self._update(
@@ -364,7 +377,7 @@ class CollectionJobRunner:
         )
         deadline = time.monotonic() + self._timeout_s
         outcome, kind = self._collect_with_timeout(
-            slug, label, auto_renew, deadline - time.monotonic()
+            slug, label, auto_renew, deadline - time.monotonic(), origin
         )
         if kind == "timeout":
             self._finish(
@@ -394,6 +407,7 @@ class CollectionJobRunner:
         name: str,
         auto_renew: bool,
         timeout_s: float,
+        origin: str = "web",
     ) -> tuple[CollectionOutcome, Literal["ok", "timeout", "stopped"]]:
         if self._stopping.is_set():
             return (
@@ -412,7 +426,7 @@ class CollectionJobRunner:
         done = threading.Event()
 
         def target() -> None:
-            outcomes.append(self._collect_safely(slug, name, auto_renew))
+            outcomes.append(self._collect_safely(slug, name, auto_renew, origin))
             done.set()
 
         worker = threading.Thread(
@@ -462,9 +476,13 @@ class CollectionJobRunner:
         except Exception:  # noqa: BLE001 - o timeout não pode falhar por causa do abort
             logger.exception("falha ao abortar coleta de %s", slug)
 
-    def _collect_safely(self, slug: str, name: str, auto_renew: bool) -> CollectionOutcome:
+    def _collect_safely(
+        self, slug: str, name: str, auto_renew: bool, origin: str = "web"
+    ) -> CollectionOutcome:
         try:
-            return self._host.collect(slug, auto_renew=auto_renew, wait_for_renewal=True)
+            return self._host.collect(
+                slug, auto_renew=auto_renew, wait_for_renewal=True, origin=origin
+            )
         except Exception as exc:  # noqa: BLE001 - registra a falha e segue
             logger.exception("falha ao coletar %s em background", slug)
             detail = " ".join(str(exc).split())

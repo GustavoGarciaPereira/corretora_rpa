@@ -11,6 +11,14 @@ from corretor.infrastructure.renewal import RenewalStatus
 from corretor.interfaces.web.app import create_app
 
 
+def _post(client, url, **kwargs):
+    if "corretor_csrf" not in client.cookies:
+        client.get("/health")
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers.setdefault("X-CSRF-Token", client.cookies.get("corretor_csrf", ""))
+    return client.post(url, headers=headers, **kwargs)
+
+
 def _first_pendency(app):
     container = app.state.container
     with container.session() as store:
@@ -82,7 +90,8 @@ def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None
         container.seed_demo()
         monkeypatch.setattr(container, "collect_all", lambda **kwargs: [])
 
-        collect = client.post(
+        collect = _post(
+            client,
             "/collect",
             data={"insurer": "demo", "kind": "PROPOSTA", "status": "VENCIDA", "q": "abc"},
         )
@@ -96,7 +105,8 @@ def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None
         assert "q=abc" in actions.find("a", string="Exportar CSV")["href"]
         assert not collect_soup.select("tr[id^='pendency-']")
 
-        overdue = client.post(
+        overdue = _post(
+            client,
             "/mark-overdue",
             data={"insurer": "bradesco", "kind": "", "status": "VENCIDA", "q": "x"},
         )
@@ -118,7 +128,8 @@ def test_status_inline_descartada_exige_motivo_e_registra_historico(settings) ->
         container.seed_demo()
         target = _first_pendency(app)
 
-        denied = client.post(
+        denied = _post(
+            client,
             f"/pendencies/{target.id}/status",
             data={"workflow_status": WorkflowStatus.DESCARTADA.value},
         )
@@ -129,7 +140,8 @@ def test_status_inline_descartada_exige_motivo_e_registra_historico(settings) ->
             assert detail is not None
             assert detail.view.workflow_status is target.workflow_status
 
-        accepted = client.post(
+        accepted = _post(
+            client,
             f"/pendencies/{target.id}/status",
             data={
                 "workflow_status": WorkflowStatus.DESCARTADA.value,
@@ -185,7 +197,8 @@ def test_status_inline_tem_rotulo_confirmacao_toast_e_desfazer(settings) -> None
         assert set(closing) == {"REGULARIZADA", "VENCIDA", "DESCARTADA"}
         assert "{status}" in select.get("data-confirm-closing", "")
 
-        response = client.post(
+        response = _post(
+            client,
             f"/pendencies/{target.id}/status",
             data={"workflow_status": WorkflowStatus.REGULARIZADA.value},
         )
@@ -207,7 +220,8 @@ def test_status_inline_tem_rotulo_confirmacao_toast_e_desfazer(settings) -> None
             assert detail is not None
             assert detail.view.workflow_status is WorkflowStatus.REGULARIZADA
 
-        undo = client.post(
+        undo = _post(
+            client,
             f"/pendencies/{target.id}/status",
             data={
                 "workflow_status": WorkflowStatus.DETECTADA.value,
@@ -251,7 +265,8 @@ def test_erro_de_formulario_no_detalhe_aparece_inline_e_preserva_valores(setting
         app.state.container.seed_demo()
         target = _first_pendency(app)
 
-        response = client.post(
+        response = _post(
+            client,
             f"/pendencies/{target.id}",
             data={
                 "workflow_status": WorkflowStatus.EM_ANALISE.value,

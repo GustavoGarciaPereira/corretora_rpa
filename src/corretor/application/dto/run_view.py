@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from corretor.domain.enums import RunStatus
+from corretor.domain.enums import RunOrigin, RunStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +18,14 @@ class RunView:
     resolved_count: int
     error: str
     evidence_path: str
+    origin: str = ""
+
+    @property
+    def origin_label(self) -> str:
+        try:
+            return RunOrigin(self.origin).label
+        except ValueError:
+            return self.origin or "—"
 
     @property
     def duration_label(self) -> str:

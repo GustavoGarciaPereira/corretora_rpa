@@ -20,8 +20,16 @@ def test_migrate_cria_schema_e_ativa_wal(settings) -> None:
     assert {"alembic_version", "insurers", "policies", "installments", "pendencies"} <= tables
     with database.engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == (
-            "0001_baseline"
+            "0002_audit_retention"
         )
+        event_columns = {
+            row[1] for row in connection.execute(text("PRAGMA table_info(pendency_events)"))
+        }
+        run_columns = {
+            row[1] for row in connection.execute(text("PRAGMA table_info(collection_runs)"))
+        }
+        assert {"actor", "changes"} <= event_columns
+        assert "origin" in run_columns
         assert connection.execute(text("PRAGMA journal_mode")).scalar().lower() == "wal"
         assert connection.execute(text("PRAGMA busy_timeout")).scalar() == 5000
         assert connection.execute(text("PRAGMA foreign_keys")).scalar() == 1
@@ -50,7 +58,7 @@ def test_migrate_carimba_banco_legado_sem_perder_dados(settings) -> None:
         assert session.query(InsurerModel).filter_by(slug="demo").one().name == "Seguradora Demo"
     with database.engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == (
-            "0001_baseline"
+            "0002_audit_retention"
         )
 
 

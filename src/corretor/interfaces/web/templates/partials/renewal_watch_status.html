@@ -33,6 +33,7 @@
   </div>
   {% if mode == 'plugins' %}
   <form method="post" action="/plugins/{{ slug }}/collect?auto_renew=false">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
     <button class="btn primary" type="submit">Coletar agora</button>
   </form>
   {% endif %}

@@ -43,7 +43,10 @@ def test_run_daily_job_coleta_marca_vencidas_e_expurga(container, monkeypatch) -
 
     container.run_daily_job()
 
-    assert calls[0] == ("collect", {"include_discovery": False, "auto_renew": True})
+    assert calls[0] == (
+        "collect",
+        {"include_discovery": False, "auto_renew": True, "origin": "scheduler"},
+    )
     assert calls[1:] == ["overdue", "purge", "backup"]
 
 
@@ -55,7 +58,7 @@ def test_run_daily_job_nao_trava_com_coleta_lenta(container, monkeypatch) -> Non
         def collectable_insurers(self, *, include_discovery: bool = False):
             return [("lenta", "Seguradora Lenta")]
 
-        def collect(self, slug, *, auto_renew=True, wait_for_renewal=True):
+        def collect(self, slug, *, auto_renew=True, wait_for_renewal=True, origin="web"):
             started.set()
             release.wait(timeout=10)
             return CollectionOutcome(slug, slug, RunStatus.SUCCESS)

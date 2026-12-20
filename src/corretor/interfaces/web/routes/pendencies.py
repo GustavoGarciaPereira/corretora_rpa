@@ -15,6 +15,16 @@ from .common import parse_optional_date, parse_status
 
 router = APIRouter()
 
+CHANGE_LABELS = {
+    "workflow_status": "Status",
+    "action": "Ação",
+    "action_date": "Data da ação",
+    "new_due_date": "Novo vencimento",
+    "deadline": "Data limite",
+    "assigned_to": "Responsável",
+    "notes": "Observações",
+}
+
 
 def _render_detail(
     request: Request,
@@ -35,6 +45,7 @@ def _render_detail(
             "saved": saved,
             "form_error": form_error,
             "form_values": form_values,
+            "change_labels": CHANGE_LABELS,
         },
     )
 
@@ -113,7 +124,12 @@ def update(
         response.status_code = 400
         return response
     service = container.pendency_service(store)
-    service.update(pendency_id, update_data, note=change_reason.strip())
+    service.update(
+        pendency_id,
+        update_data,
+        note=change_reason.strip(),
+        actor=container.settings.operator_name,
+    )
     return RedirectResponse(url=f"/pendencies/{pendency_id}?saved=1", status_code=303)
 
 
@@ -142,6 +158,7 @@ def update_status(
         pendency_id,
         new_status,
         note="" if undo else change_reason.strip(),
+        actor=container.settings.operator_name,
     )
     toast = None
     if not undo and view.workflow_status != previous_status:

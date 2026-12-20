@@ -2,6 +2,7 @@ from .adapter_fetch_result import AdapterFetchResult
 from .adapter_manifest import AdapterManifest
 from .collection_run import CollectionRun
 from .fetch_window import FetchWindow
+from .field_change import FieldChange
 from .installment import INSTALLMENT_KEY, Installment, installment_key
 from .insurer import Insurer
 from .pendency import Pendency
@@ -15,6 +16,7 @@ __all__ = [
     "AdapterManifest",
     "CollectionRun",
     "FetchWindow",
+    "FieldChange",
     "INSTALLMENT_KEY",
     "Insurer",
     "Installment",
