@@ -297,6 +297,17 @@ Acesse `http://127.0.0.1:8000`. Para operação contínua (sem `--reload`, com
 reinício automático e scheduler), use o unit `deploy/corretor-panel.service`
 descrito em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
+O pacote instalável (`uv build` → `pip install dist/*.whl`) inclui migrações,
+templates, static e os scripts auxiliares de renovação/login em
+`corretor/embedded_tools/`. Fora do checkout, os dados ficam em
+`CORRETOR_HOME` (ou no diretório atual se não definido):
+
+```bash
+uv build
+pip install dist/corretor_rpa-*.whl
+CORRETOR_HOME=/var/lib/corretor corretor init-db
+```
+
 ### Comandos úteis
 
 ```bash

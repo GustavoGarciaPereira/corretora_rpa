@@ -6,12 +6,20 @@ from pathlib import Path
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BASE_DIR = Path(__file__).resolve().parents[4]
+
+def _default_base_dir() -> Path:
+    checkout = Path(__file__).resolve().parents[4]
+    if (checkout / "pyproject.toml").is_file() and (checkout / "src" / "corretor").is_dir():
+        return checkout
+    return Path.cwd().resolve()
+
+
+BASE_DIR = Path(os.environ.get("CORRETOR_HOME", _default_base_dir())).expanduser().resolve()
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="forbid",
     )

@@ -36,6 +36,15 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/corretor"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"tools/renew_bradesco.py" = "corretor/embedded_tools/renew_bradesco.py"
+"tools/auto_login_bradesco.py" = "corretor/embedded_tools/auto_login_bradesco.py"
+"tools/renew_allianz.py" = "corretor/embedded_tools/renew_allianz.py"
+"tools/auto_login_allianz.py" = "corretor/embedded_tools/auto_login_allianz.py"
+"tools/discover_portal.py" = "corretor/embedded_tools/discover_portal.py"
+"tools/capture_bradesco_parcelas.py" = "corretor/embedded_tools/capture_bradesco_parcelas.py"
+"tools/README.md" = "corretor/embedded_tools/README.md"
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

@@ -14,12 +14,12 @@ from pathlib import Path
 
 from corretor.application.logic import redact_urls
 
-from .config import Settings
+from .config import BASE_DIR, Settings
 from .credentials import credentials_available
 from .file_security import ensure_private_dir, write_private_atomic
 from .subprocess_env import BRADESCO_CREDENTIAL_KEYS, build_subprocess_env
+from .tool_paths import tool_script_path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LOGIN_FAILURE_STATUSES = frozenset({"error", "captcha", "credentials"})
 
 
@@ -403,7 +403,7 @@ class SessionRenewalManager:
 
             command = [
                 sys.executable,
-                str(PROJECT_ROOT / "tools" / script),
+                str(tool_script_path(script)),
                 "--state",
                 str(self.settings.bradesco_state_path),
                 "--result",
@@ -425,7 +425,7 @@ class SessionRenewalManager:
                 )
                 self._process = subprocess.Popen(
                     command,
-                    cwd=str(PROJECT_ROOT),
+                    cwd=str(BASE_DIR),
                     env=build_subprocess_env(credential_keys=credential_keys),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,

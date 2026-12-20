@@ -31,6 +31,11 @@ painel for acessado por um nome/IP da LAN ou por um proxy, inclua esse host
 explicitamente na lista (separada por vírgulas). Hosts não listados recebem
 403, inclusive em `/health`.
 
+Em instalação via wheel (fora do checkout), `BASE_DIR` usa `CORRETOR_HOME`
+quando definido ou o diretório de trabalho atual; os scripts auxiliares são
+resolvidos em `corretor/embedded_tools/`. O mesmo pacote inclui migrações
+Alembic, templates e static.
+
 O app **não lê `X-Forwarded-For` por conta própria**. Um header forjado não
 burla o gate; o endereço considerado é sempre o do socket.
 

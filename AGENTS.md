@@ -644,6 +644,7 @@ uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
 uv run python -m corretor.cli purge-data    # aplica só a retenção do banco
 uv run python -m corretor.cli backup        # copia o SQLite (opcional: destino)
 uv run python -m corretor.cli plugins       # lista plugins e erros
+uv build                                    # wheel inclui migrations/templates/static/tools embutidos
 uv run uvicorn corretor.main:app --reload   # apenas desenvolvimento
 
 uv run pytest -q
