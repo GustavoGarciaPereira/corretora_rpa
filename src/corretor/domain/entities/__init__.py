@@ -10,6 +10,7 @@ from .pendency_event import PendencyEvent
 from .plugin_context import PluginContext
 from .policy import Policy
 from .raw_installment import RawInstallment
+from .session_config import SessionConfig
 
 __all__ = [
     "AdapterFetchResult",
@@ -25,5 +26,6 @@ __all__ = [
     "PluginContext",
     "Policy",
     "RawInstallment",
+    "SessionConfig",
     "installment_key",
 ]

@@ -7,3 +7,30 @@ status: ready
 capabilities:
   - read_only
 requires_session: true
+session:
+  state_path: data/sessions/allianz.json
+  login_url: https://www.allianznet.com.br/ngx-azb-epac/public/home
+  renewal_script: renew_allianz.py
+  auto_login_script: auto_login_allianz.py
+  worker_markers:
+    - auto_login_allianz.py
+    - renew_allianz.py
+  credential_provider: allianz
+  credential_source: keyring
+  credential_env_keys:
+    - ALLIANZ_LOGIN
+    - ALLIANZ_LOGIN_PASSWORD
+  keyring_service: corretor-rpa
+  keyring_username: allianz-login
+  auto_login_enabled: false
+  auto_login_timeout_s: 120
+  auto_login_manual_fallback_s: 0
+  auto_login_cooldown_s: 300
+  manual_command: >-
+    uv run python tools/discover_portal.py --slug allianz
+    --url "https://www.allianznet.com.br/ngx-azb-epac/public/home" --channel chrome
+  manual_hint: >-
+    Faça o login no navegador. O sistema tenta abrir a tela legada
+    automaticamente; se não conseguir, abra Gestão → Financeiro → Gestão
+    de Parcelas. Depois pressione ENTER no terminal e copie o state.json
+    gerado para o caminho acima.

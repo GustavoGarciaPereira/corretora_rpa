@@ -33,6 +33,16 @@ def _plugins_context(
         for manifest in all_manifests
         if container.settings.environment == "development" or manifest.slug != "demo"
     ]
+    session_by_slug: dict[str, dict] = {}
+    for manifest in all_manifests:
+        if manifest.session is None or not manifest.requires_session:
+            continue
+        state_path = container.session_state_path(manifest.slug)
+        if state_path is not None:
+            session_by_slug[manifest.slug] = {
+                "path": state_path,
+                "exists": state_path.exists(),
+            }
     job = container.jobs.get(job_id) if job_id else visible_job(container)
     return {
         "request": request,
@@ -41,8 +51,7 @@ def _plugins_context(
         "health_by_slug": {item.slug: item for item in health},
         "orphan_insurers": orphan_insurers,
         "renewal_watch": active_renewal_watch(container, health),
-        "bradesco_state_exists": container.settings.bradesco_state_path.exists(),
-        "bradesco_state_path": container.settings.bradesco_state_path,
+        "session_by_slug": session_by_slug,
         "job": job,
         "collection_mode": "plugins",
         "auto_collection": container.auto_collection_status(),

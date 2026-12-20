@@ -146,7 +146,12 @@ pasta e `__init__.py` reexportando os nomes públicos.
 
 1. Copie `src/corretor/plugins/_template/` para
    `src/corretor/plugins/<slug>/`.
-2. Ajuste `manifest.yaml` (`slug`, `name`, `version`, `status`).
+2. Ajuste `manifest.yaml` (`slug`, `name`, `version`, `status`). Para portais
+   com login, declare também o bloco `session` (caminho do estado, URL de
+   login, scripts de renovação/auto-login, marcadores de worker, provedor de
+   credenciais, source `keyring`/`env`, chaves de ambiente, textos do comando
+   manual e `auto_login_enabled`/timeouts/cooldown). O gerenciador de renovação
+   genérico usa esse bloco e aceita override por variáveis `SLUG_*`/settings.
 3. Implemente `create_adapter(manifest, context)` retornando um objeto com
    `fetch_pending() -> list[RawInstallment]`.
 4. Garanta que a coleta devolva um **snapshot completo** e levante

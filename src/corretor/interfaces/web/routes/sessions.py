@@ -12,32 +12,6 @@ from ..dependencies import get_container, get_store, get_templates
 
 router = APIRouter(dependencies=[Depends(require_local_access)])
 
-RENEW_BRADESCO = (
-    "uv run python tools/discover_portal.py --slug bradesco "
-    "--state data/sessions/bradesco.json --pause"
-)
-RENEW_ALLIANZ = (
-    "uv run python tools/discover_portal.py --slug allianz "
-    '--url "https://www.allianznet.com.br/ngx-azb-epac/public/home" --channel chrome'
-)
-MANUAL_COMMANDS = {
-    "bradesco": RENEW_BRADESCO,
-    "allianz": RENEW_ALLIANZ,
-}
-MANUAL_HINTS = {
-    "bradesco": (
-        "Faça o login manual, navegue até AUTO/Propostas Pendentes e clique em "
-        "Resume no Playwright Inspector. Depois copie o novo state.json para o "
-        "caminho acima."
-    ),
-    "allianz": (
-        "Faça o login no navegador. O sistema tenta abrir a tela legada "
-        "automaticamente; se não conseguir, abra Gestão → Financeiro → Gestão "
-        "de Parcelas. Depois pressione ENTER no terminal e copie o state.json "
-        "gerado para o caminho acima."
-    ),
-}
-
 
 def _state(item) -> tuple[str, str]:
     return item.state.label, item.state.css_class
@@ -57,14 +31,6 @@ def _manager(container: Container, slug: str):
     return manager
 
 
-def _state_path(container: Container, slug: str):
-    if slug == "bradesco":
-        return container.settings.bradesco_state_path
-    if slug == "allianz":
-        return container.settings.allianz_state_path
-    return None
-
-
 @router.get("/sessions", response_class=HTMLResponse)
 def sessions(
     request: Request,
@@ -74,10 +40,13 @@ def sessions(
     templates: Jinja2Templates = Depends(get_templates),
 ):
     health = store.list_insurer_health(container.stale_before())
+    manifests = {manifest.slug: manifest for manifest in container.plugins.manifests()}
     rows = []
     for item in health:
         manager = container.renewals.get(item.slug)
-        state_path = _state_path(container, item.slug)
+        manifest = manifests.get(item.slug)
+        session = manifest.session if manifest is not None else None
+        state_path = container.session_state_path(item.slug)
         state_exists = bool(state_path and state_path.exists())
         label, badge = _state(item)
         if manager is not None and not state_exists:
@@ -92,8 +61,8 @@ def sessions(
                 "auto_available": manager.auto_available() if manager is not None else False,
                 "state_exists": state_exists,
                 "state_path": state_path,
-                "manual_command": MANUAL_COMMANDS.get(item.slug, ""),
-                "manual_hint": MANUAL_HINTS.get(item.slug, ""),
+                "manual_command": session.manual_command if session is not None else "",
+                "manual_hint": session.manual_hint if session is not None else "",
             }
         )
 

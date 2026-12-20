@@ -16,7 +16,6 @@ from corretor.application.services import CollectionService, PendencyService
 from corretor.domain.entities import PluginContext
 from corretor.domain.enums import RunOrigin, RunStatus
 
-from .allianz_renewal import AllianzRenewalManager
 from .clock import SystemClock
 from .config import BASE_DIR, Settings
 from .evidence import FileEvidenceStore
@@ -29,12 +28,10 @@ from .file_security import (
 from .jobs import CollectionJobRunner
 from .persistence import Database, SqlAlchemyStore
 from .plugins import PluginRegistry
-from .renewal import SessionRenewalManager
 from .scheduling import daily_collection_trigger
+from .session_factory import build_renewal_managers, resolve_renewal_profile
 
 logger = logging.getLogger(__name__)
-
-AUTO_RENEW_SLUGS = frozenset({"bradesco", "allianz"})
 
 
 class Container:
@@ -49,14 +46,31 @@ class Container:
             plugin_dirs,
             context=PluginContext(settings=settings.plugin_context),
         )
-        self.renewal = SessionRenewalManager(settings)
-        self.allianz_renewal = AllianzRenewalManager(settings)
-        self.renewals = {
-            "bradesco": self.renewal,
-            "allianz": self.allianz_renewal,
-        }
+        self.renewals = build_renewal_managers(settings, self.plugins.manifests())
         self.jobs = CollectionJobRunner(self, timeout_s=settings.collection_timeout_s)
         self._scheduler: BackgroundScheduler | None = None
+
+    @property
+    def renewal(self):
+        """Compatibilidade: gerenciador de renovação do Bradesco."""
+        return self.renewals.get("bradesco")
+
+    @property
+    def allianz_renewal(self):
+        """Compatibilidade: gerenciador de renovação da Allianz."""
+        return self.renewals.get("allianz")
+
+    def session_state_path(self, slug: str) -> Path | None:
+        manager = self.renewals.get(slug)
+        if manager is not None:
+            return manager.state_path
+        manifest = next(
+            (item for item in self.plugins.manifests() if item.slug == slug),
+            None,
+        )
+        if manifest is None or manifest.session is None:
+            return None
+        return resolve_renewal_profile(self.settings, manifest).state_path
 
     def init_db(self) -> None:
         apply_private_umask()
@@ -132,7 +146,7 @@ class Container:
                 logger.warning("renovação de %s: %s", slug, status.message)
 
     def _warn_exposed_paths(self) -> None:
-        state_paths = [self.settings.bradesco_state_path, self.settings.allianz_state_path]
+        state_paths = [manager.state_path for manager in self.renewals.values()]
         candidates = [
             BASE_DIR / ".env",
             self.settings.evidence_dir,
@@ -334,10 +348,7 @@ class Container:
         screenshot_cutoff = now - timedelta(days=self.settings.screenshot_retention_days)
         evidence_removed = self.evidence.purge_older_than(cutoff)
         screenshots_removed = 0
-        state_dirs = {
-            self.settings.bradesco_state_path.parent,
-            self.settings.allianz_state_path.parent,
-        }
+        state_dirs = {manager.state_path.parent for manager in self.renewals.values()}
         for directory in state_dirs:
             screenshots_removed += purge_files_older_than(directory, "*.png", screenshot_cutoff)
         discovery_removed = purge_capture_dirs(

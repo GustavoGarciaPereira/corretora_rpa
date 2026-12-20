@@ -17,7 +17,12 @@ from corretor.application.logic import redact_urls
 from .config import BASE_DIR, Settings
 from .credentials import credentials_available
 from .file_security import ensure_private_dir, write_private_atomic
-from .subprocess_env import BRADESCO_CREDENTIAL_KEYS, build_subprocess_env
+from .session_factory import (
+    RenewalProfile,
+    credentials_available_for_profile,
+    default_profile_for_slug,
+)
+from .subprocess_env import build_subprocess_env
 from .tool_paths import tool_script_path
 
 LOGIN_FAILURE_STATUSES = frozenset({"error", "captcha", "credentials"})
@@ -64,13 +69,7 @@ def terminate_worker(
     markers: tuple[str, ...] = (),
     trusted: bool = False,
 ) -> bool:
-    """Encerra o worker e seus filhos (Chrome/Xvfb) pelo grupo de processos.
-
-    ``trusted`` só pode ser usado para um PID que este processo acabou de
-    criar com ``start_new_session=True``. Para PIDs lidos de arquivo (após
-    restart), exige que o cmdline contenha um dos marcadores dos scripts de
-    renovação, evitando matar um processo que herdou o mesmo PID.
-    """
+    """Encerra o worker e seus filhos (Chrome/Xvfb) pelo grupo de processos."""
     if pid <= 0:
         return False
     if not trusted:
@@ -104,16 +103,45 @@ def terminate_worker(
 
 
 class SessionRenewalManager:
-    """Orquestra o processo de renovação assistida da sessão do Bradesco."""
+    """Orquestra a renovação assistida a partir do perfil declarado no manifest."""
 
-    WORKER_MARKERS = ("auto_login_bradesco.py", "renew_bradesco.py")
-
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        slug: str = "bradesco",
+        profile: RenewalProfile | None = None,
+    ) -> None:
         self.settings = settings
-        self.result_path = settings.bradesco_state_path.parent / "bradesco-renewal.json"
+        self.profile = profile or default_profile_for_slug(settings, slug)
+        self.slug = self.profile.slug
+        self.state_path = self.profile.state_path
+        self.result_path = self.profile.state_path.parent / f"{self.profile.slug}-renewal.json"
         self._process: subprocess.Popen | None = None
         self._started_at: datetime | None = None
         self._lock = threading.Lock()
+
+    @property
+    def manual_command(self) -> str:
+        return self.profile.manual_command
+
+    @property
+    def manual_hint(self) -> str:
+        return self.profile.manual_hint
+
+    def _has_credentials(self) -> bool:
+        if self.profile.credential_provider == "bradesco":
+            return credentials_available(self.settings)
+        return credentials_available_for_profile(self.profile, self.settings)
+
+    def _terminate_worker(
+        self,
+        pid: int,
+        *,
+        markers: tuple[str, ...] = (),
+        trusted: bool = False,
+    ) -> bool:
+        return terminate_worker(pid, markers=markers, trusted=trusted)
 
     def _write(
         self,
@@ -167,10 +195,10 @@ class SessionRenewalManager:
     def _max_runtime_s(self) -> float:
         return (
             max(
-                self.settings.session_renewal_timeout_s,
-                self.settings.bradesco_auto_login_timeout_s,
+                self.profile.renewal_timeout_s,
+                self.profile.auto_login_timeout_s,
             )
-            + self.settings.bradesco_auto_login_manual_fallback_s
+            + self.profile.auto_login_manual_fallback_s
             + 60
         )
 
@@ -192,7 +220,9 @@ class SessionRenewalManager:
         if pid is None:
             return False
         matched = self._process if self._process is not None and self._process.pid == pid else None
-        terminated = terminate_worker(pid, markers=self.WORKER_MARKERS, trusted=trusted)
+        terminated = self._terminate_worker(
+            pid, markers=self.profile.worker_markers, trusted=trusted
+        )
         if matched is not None:
             wait = getattr(matched, "wait", None)
             if callable(wait):
@@ -202,7 +232,7 @@ class SessionRenewalManager:
         return terminated
 
     def status(self) -> RenewalStatus:
-        if not self.settings.session_renewal_enabled:
+        if not self.profile.renewal_enabled:
             return RenewalStatus(
                 "disabled",
                 "renovação automática desabilitada; use o comando manual",
@@ -210,8 +240,6 @@ class SessionRenewalManager:
 
         result = self._read()
         if result is not None and result.status == "success":
-            # Uma renovação bem-sucedida não deve deixar o screenshot de uma
-            # falha anterior (que pode conter CPF/CNPJ) no disco.
             self.result_path.with_suffix(".png").unlink(missing_ok=True)
         if result is not None and result.status in {
             "success",
@@ -281,30 +309,28 @@ class SessionRenewalManager:
         return pid_alive(pid)
 
     def recent_failure(self) -> RenewalStatus | None:
-        """Última falha automática ainda dentro da janela de cooldown."""
         result = self._read()
         if result is None or result.status not in LOGIN_FAILURE_STATUSES:
             return None
         if result.finished_at is None:
             return None
         age = (datetime.now(UTC) - result.finished_at).total_seconds()
-        if age >= self.settings.bradesco_auto_login_cooldown_s:
+        if age >= self.profile.auto_login_cooldown_s:
             return None
         return result
 
     def auto_available(self) -> bool:
         return (
-            self.settings.session_renewal_enabled
-            and self.settings.bradesco_auto_login_enabled
-            and credentials_available(self.settings)
+            self.profile.renewal_enabled
+            and self.profile.auto_login_enabled
+            and self._has_credentials()
         )
 
     def force_expire(self) -> bool:
-        """Invalida a sessão salva para simular a expiração no portal."""
         with self._lock:
             self._terminate_active()
-            existed = self.settings.bradesco_state_path.exists()
-            self.settings.bradesco_state_path.unlink(missing_ok=True)
+            existed = self.state_path.exists()
+            self.state_path.unlink(missing_ok=True)
             self.result_path.unlink(missing_ok=True)
             self.result_path.with_suffix(".png").unlink(missing_ok=True)
             self._process = None
@@ -312,7 +338,6 @@ class SessionRenewalManager:
             return existed
 
     def stop(self, message: str = "renovação interrompida") -> RenewalStatus:
-        """Encerra o worker ativo e deixa o estado recuperável."""
         with self._lock:
             result = self._read()
             had_process = self._process is not None and self._process.poll() is None
@@ -331,19 +356,13 @@ class SessionRenewalManager:
             return RenewalStatus("idle", "pronto para abrir o navegador")
 
     def recover(self) -> RenewalStatus:
-        """Limpa workers antigos na subida do painel (pid morto ou expirado)."""
         return self.status()
 
     def wait(self, timeout: float | None = None) -> RenewalStatus:
-        # O worker pode gastar até ~30s na página inicial e ~10s no botão
-        # Continuar antes de iniciar o loop de login; o buffer evita declarar
-        # timeout enquanto o navegador ainda está trabalhando.
         deadline = time.monotonic() + (
             timeout
             if timeout is not None
-            else self.settings.bradesco_auto_login_timeout_s
-            + self.settings.bradesco_auto_login_manual_fallback_s
-            + 60
+            else self.profile.auto_login_timeout_s + self.profile.auto_login_manual_fallback_s + 60
         )
         while time.monotonic() < deadline:
             status = self.status()
@@ -358,6 +377,22 @@ class SessionRenewalManager:
             status = self.wait()
         return status
 
+    def _start_message(self, auto: bool) -> str:
+        if auto:
+            if self.profile.auto_login_manual_fallback_s > 0:
+                if self.profile.manual_hint:
+                    return (
+                        "tentando login automático; se precisar, conclua o login "
+                        f"no navegador ({self.profile.manual_hint})"
+                    )
+                return "tentando login automático; se precisar, conclua o login no navegador"
+            return (
+                "tentando login automático em background; se houver captcha/MFA, renove manualmente"
+            )
+        if self.profile.manual_hint:
+            return f"abrindo navegador; {self.profile.manual_hint}"
+        return "abrindo navegador; faça o login manual no portal"
+
     def start(self, auto: bool = False, *, respect_cooldown: bool = False) -> RenewalStatus:
         with self._lock:
             current = self.status()
@@ -369,33 +404,24 @@ class SessionRenewalManager:
                     return recent
 
             if auto:
-                if not self.settings.bradesco_auto_login_enabled:
+                if not self.profile.auto_login_enabled:
                     return self._write(
                         "error",
                         "login automático desabilitado; use a renovação manual",
                     )
-                if not credentials_available(self.settings):
+                if not self._has_credentials():
                     return self._write(
                         "credentials",
-                        "credenciais não configuradas; cadastre no cofre "
-                        "(corretor credentials set bradesco)",
+                        f"credenciais de {self.profile.slug} não configuradas; "
+                        "cadastre no cofre ou no .env local",
                     )
-                script = "auto_login_bradesco.py"
-                if self.settings.bradesco_auto_login_manual_fallback_s > 0:
-                    message = "tentando login automático; se precisar, conclua o login no navegador"
-                else:
-                    message = (
-                        "tentando login automático em background; se houver captcha/MFA, "
-                        "renove manualmente"
-                    )
+                script = self.profile.auto_login_script
             else:
-                script = "renew_bradesco.py"
-                message = "abrindo navegador; faça o login manual no portal"
+                script = self.profile.renewal_script
+            message = self._start_message(auto)
 
             ensure_private_dir(self.result_path.parent)
             self.result_path.unlink(missing_ok=True)
-            # Screenshots de falhas anteriores podem conter CPF/CNPJ; não
-            # devem sobreviver a uma nova tentativa nem a um login bem-sucedido.
             self.result_path.with_suffix(".png").unlink(missing_ok=True)
             started_at = datetime.now(UTC)
             self._started_at = started_at
@@ -405,22 +431,18 @@ class SessionRenewalManager:
                 sys.executable,
                 str(tool_script_path(script)),
                 "--state",
-                str(self.settings.bradesco_state_path),
+                str(self.state_path),
                 "--result",
                 str(self.result_path),
                 "--url",
-                self.settings.bradesco_login_url,
+                self.profile.login_url,
                 "--timeout",
-                str(
-                    self.settings.bradesco_auto_login_timeout_s
-                    if auto
-                    else self.settings.session_renewal_timeout_s
-                ),
+                str(self.profile.auto_login_timeout_s if auto else self.profile.renewal_timeout_s),
             ]
             try:
                 credential_keys = (
-                    BRADESCO_CREDENTIAL_KEYS
-                    if auto and self.settings.bradesco_credential_source == "env"
+                    self.profile.credential_env_keys
+                    if auto and self.profile.credential_source == "env"
                     else ()
                 )
                 self._process = subprocess.Popen(
@@ -439,8 +461,6 @@ class SessionRenewalManager:
                     started_at=started_at,
                 )
 
-            # Se o worker ainda não terminou, registra o PID para detectar processo
-            # órfão após reload/restart do servidor.
             current = self._read()
             if current is not None and current.status == "running":
                 self._write(

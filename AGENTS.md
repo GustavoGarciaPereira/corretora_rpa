@@ -355,6 +355,24 @@ status: ready       # ready | discovery | disabled
 capabilities:
   - read_only
 requires_session: false
+# Para portais com login, declarar também:
+# session:
+#   state_path: data/sessions/<slug>.json
+#   login_url: https://...
+#   renewal_script: renew_<slug>.py
+#   auto_login_script: auto_login_<slug>.py
+#   worker_markers: [auto_login_<slug>.py, renew_<slug>.py]
+#   credential_provider: generic   # bradesco | allianz | generic
+#   credential_source: keyring    # keyring | env
+#   credential_env_keys: [<SLUG>_LOGIN, <SLUG>_PASSWORD]
+#   keyring_service: corretor-rpa
+#   keyring_username: <slug>-login
+#   auto_login_enabled: false
+#   auto_login_timeout_s: 120
+#   auto_login_manual_fallback_s: 0
+#   auto_login_cooldown_s: 300
+#   manual_command: ...
+#   manual_hint: ...
 ```
 
 `plugin.py`:
@@ -379,6 +397,14 @@ def create_adapter(manifest: AdapterManifest, context: PluginContext) -> DemoAda
   pode ser coletado manualmente por slug com aviso, `disabled` é bloqueado.
 - Novo plugin não pode alterar `domain`, `application` ou `infrastructure`.
 - Contrato coberto por teste em `tests/plugins/`; todo plugin deve passá-lo.
+- Sessão/renovação é declarativa no `manifest.yaml`: o núcleo cria os
+  gerenciadores de renovação de forma genérica (`session_factory.py`), expõe
+  caminho de estado/comando/dica em `/sessions` e `/plugins` sem hardcode de
+  slug. Overrides de ambiente: atributos `Settings` com prefixo do slug
+  (`<slug>_state_path`, `<slug>_login_url`, `<slug>_auto_login_enabled` etc.)
+  ou variáveis `SLUG_STATE_PATH`, `SLUG_LOGIN_URL`, `SLUG_AUTO_LOGIN_ENABLED`
+  etc. Credenciais usam `credential_provider` (`bradesco`, `allianz` ou
+  `generic` para keyring/env via `credential_env_keys`).
 - Receita declarativa (`mode: recipe`) entra na Etapa 3; o loader já reserva o
   campo.
 

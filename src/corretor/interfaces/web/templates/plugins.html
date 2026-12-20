@@ -130,13 +130,14 @@
         <span>Modo somente leitura: {{ 'sim' if 'read_only' in manifest.capabilities else 'não' }}</span>
         <span>Sessão: {{ 'necessária' if manifest.requires_session else 'não necessária' }}</span>
       </div>
-      {% if manifest.slug == 'bradesco' %}
+      {% set session = session_by_slug.get(manifest.slug) %}
+      {% if session %}
       <div class="session-box">
         <div>
-          Conexão do Bradesco:
-          <strong>{{ 'configurada' if bradesco_state_exists else 'não encontrada' }}</strong>
+          Conexão de {{ manifest.name }}:
+          <strong>{{ 'configurada' if session.exists else 'não encontrada' }}</strong>
         </div>
-        <code>{{ bradesco_state_path }}</code>
+        <code>{{ session.path }}</code>
       </div>
       {% endif %}
     </details>
