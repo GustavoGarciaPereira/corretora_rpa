@@ -11,16 +11,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
-import os
-import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-from corretor.application.logic import redact_urls
 from corretor.infrastructure.allianz_login import (
     has_legacy_table,
     has_login_form,
@@ -34,78 +30,18 @@ from corretor.infrastructure.credentials import (
     CredentialsError,
     resolve_allianz_credentials,
 )
-from corretor.infrastructure.file_security import (
-    apply_private_umask,
-    ensure_private_dir,
-    secure_file,
-    write_private_atomic,
+from corretor.infrastructure.portal_worker import (
+    build_worker_parser,
+    launch_browser,
+    missing_display,
+    new_context,
+    prepare_worker,
+    save_success,
+    write_result,
 )
-
-
-def write_result(
-    result_path: Path,
-    status: str,
-    message: str,
-    started_at: datetime,
-) -> None:
-    document = {
-        "status": status,
-        "message": redact_urls(message),
-        "started_at": started_at.isoformat(),
-        "finished_at": datetime.now(UTC).isoformat(),
-    }
-    write_private_atomic(
-        result_path,
-        json.dumps(document, ensure_ascii=False, indent=2),
-    )
-
-
-def _clear_screenshot(result_path: Path) -> None:
-    result_path.with_suffix(".png").unlink(missing_ok=True)
-
-
-async def _capture_screenshot(
-    page,
-    result_path: Path,
-    *,
-    credentials_entered: bool,
-) -> str:
-    if credentials_entered:
-        return ""
-    screenshot_path = result_path.with_suffix(".png")
-    ensure_private_dir(result_path.parent)
-    try:
-        await page.screenshot(path=str(screenshot_path), full_page=True)
-    except Exception:  # noqa: BLE001
-        return ""
-    secure_file(screenshot_path)
-    return str(screenshot_path)
-
-
-async def _save_state(context, state_path: Path) -> None:
-    ensure_private_dir(state_path.parent)
-    temporary = state_path.with_suffix(state_path.suffix + ".tmp")
-    await context.storage_state(path=str(temporary))
-    secure_file(temporary)
-    os.replace(temporary, state_path)
-    secure_file(state_path)
-
-
-async def _save_success(
-    context,
-    state_path: Path,
-    result_path: Path,
-    started_at: datetime,
-) -> int:
-    await _save_state(context, state_path)
-    _clear_screenshot(result_path)
-    write_result(
-        result_path,
-        "success",
-        "login concluído; sessão salva",
-        started_at,
-    )
-    return 0
+from corretor.infrastructure.portal_worker import (
+    capture_screenshot as _capture_screenshot,
+)
 
 
 async def _fill_login(page, login: str, password: str) -> bool:
@@ -144,14 +80,26 @@ async def _wait_login_or_private(page, timeout_s: float) -> str:
     return "unknown"
 
 
+async def _save_success(
+    context,
+    state_path: Path,
+    result_path: Path,
+    started_at: datetime,
+) -> int:
+    return await save_success(
+        context,
+        state_path,
+        result_path,
+        started_at,
+        "login concluído; sessão salva",
+    )
+
+
 async def auto_login(args: argparse.Namespace) -> int:
-    apply_private_umask()
     started_at = datetime.now(UTC)
     result_path = Path(args.result).expanduser()
     state_path = Path(args.state).expanduser()
-    ensure_private_dir(state_path.parent)
-    ensure_private_dir(result_path.parent)
-    _clear_screenshot(result_path)
+    prepare_worker(result_path, state_path)
     credentials_entered = False
 
     settings = Settings()
@@ -164,7 +112,7 @@ async def auto_login(args: argparse.Namespace) -> int:
     manual_fallback_s = max(0, int(settings.allianz_auto_login_manual_fallback_s))
     headless = settings.allianz_auto_login_headless
     if manual_fallback_s > 0:
-        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        if missing_display():
             write_result(
                 result_path,
                 "error",
@@ -176,18 +124,8 @@ async def auto_login(args: argparse.Namespace) -> int:
 
     try:
         async with async_playwright() as playwright:
-            try:
-                browser = await playwright.chromium.launch(headless=headless, channel="chrome")
-            except Exception:  # noqa: BLE001
-                browser = await playwright.chromium.launch(headless=headless)
-            context_kwargs = {
-                "locale": "pt-BR",
-                "timezone_id": "America/Sao_Paulo",
-                "viewport": {"width": 1440, "height": 900},
-            }
-            if state_path.exists():
-                context_kwargs["storage_state"] = str(state_path)
-            context = await browser.new_context(**context_kwargs)
+            browser = await launch_browser(playwright, headless=headless)
+            context = await new_context(browser, state_path)
             page = await context.new_page()
             stage = "abrindo o portal"
             try:
@@ -327,12 +265,7 @@ async def auto_login(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Login automático Allianz")
-    parser.add_argument("--state", required=True)
-    parser.add_argument("--result", required=True)
-    parser.add_argument("--url", required=True)
-    parser.add_argument("--timeout", type=int, default=120)
-    return parser
+    return build_worker_parser("Login automático Allianz", default_timeout=120)
 
 
 if __name__ == "__main__":

@@ -68,3 +68,32 @@ def test_screenshot_nao_captura_depois_de_credenciais(tmp_path) -> None:
         assert page.calls == 1
         png = result_path.with_suffix(".png")
         assert stat.S_IMODE(png.stat().st_mode) == 0o600
+
+
+def test_parsers_dos_workers_compartilham_contrato() -> None:
+    for name, timeout in (
+        ("auto_login_bradesco", 120),
+        ("auto_login_allianz", 120),
+        ("renew_bradesco", 600),
+        ("renew_allianz", 600),
+    ):
+        module = _load_tool(name)
+        args = module.build_parser().parse_args(
+            ["--state", "s.json", "--result", "r.json", "--url", "https://exemplo"]
+        )
+        assert args.timeout == timeout
+
+
+def test_prepare_worker_limpa_screenshot_antigo_e_cria_diretorios(tmp_path) -> None:
+    from corretor.infrastructure.portal_worker import prepare_worker
+
+    result_path = tmp_path / "a" / "result.json"
+    state_path = tmp_path / "b" / "state.json"
+    result_path.parent.mkdir()
+    result_path.with_suffix(".png").write_bytes(b"antigo")
+
+    prepare_worker(result_path, state_path)
+
+    assert not result_path.with_suffix(".png").exists()
+    assert state_path.parent.is_dir()
+    assert stat.S_IMODE(state_path.parent.stat().st_mode) == 0o700

@@ -217,6 +217,7 @@ src/corretor/
       loaded_plugin.py
       plugin_load_error.py
       onboarding.py       # inspeção de prontidão e scaffold a partir de _template
+    portal_worker.py      # contrato comum dos workers de sessão em tools/
     container.py          # composition root (wiring manual)
   interfaces/             # entrada/saída
     web/
