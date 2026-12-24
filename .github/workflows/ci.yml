@@ -17,4 +17,49 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      - name: Mutation tests (HTML/CSV parsers)
+        run: >-
+          uv run pytest -q
+          tests/plugins/test_bradesco_proposals.py
+          tests/plugins/test_bradesco_consulta_expressa.py
+          tests/plugins/test_allianz_csv.py
       - run: uv build
+
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:////tmp/corretor-e2e/e2e.db
+      EVIDENCE_DIR: /tmp/corretor-e2e/evidence
+      DISCOVERY_DIR: /tmp/corretor-e2e/discovery
+      BACKUP_DIR: /tmp/corretor-e2e/backups
+      BRADESCO_STATE_PATH: /tmp/corretor-e2e/bradesco-state.json
+      ALLIANZ_STATE_PATH: /tmp/corretor-e2e/allianz-state.json
+      ENABLE_SCHEDULER: "false"
+      BACKGROUND_COLLECTION_ENABLED: "true"
+      LOG_FORMAT: text
+      LOG_LEVEL: WARNING
+      PANEL_URL: http://127.0.0.1:6061
+      E2E_ALLOW_WRITES: "1"
+      E2E_HEADLESS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --extra dev --extra rpa
+      - run: uv run playwright install --with-deps chromium
+      - name: Seed synthetic database and run E2E
+        run: |
+          mkdir -p /tmp/corretor-e2e
+          uv run python -m corretor.cli init-db
+          uv run python .opencode/skills/corretor-e2e/scripts/seed_e2e_fixture.py
+          uv run uvicorn corretor.main:app --host 127.0.0.1 --port 6061 \
+            > /tmp/corretor-e2e/panel.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:6061/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          uv run python .opencode/skills/corretor-e2e/scripts/e2e_panel.py
+      - name: Panel log on failure
+        if: failure()
+        run: cat /tmp/corretor-e2e/panel.log

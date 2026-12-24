@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+import time
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -42,12 +43,37 @@ def export_count(page, path: str, params: dict[str, str]) -> int:
     return max(0, len(table) - 1)
 
 
+def launch_browser(playwright):
+    """Usa o Chrome do sistema e cai no Chromium empacotado se ele faltar."""
+    try:
+        return playwright.chromium.launch(headless=HEADLESS, channel="chrome")
+    except Exception:  # noqa: BLE001 - CI pode ter só o Chromium do Playwright
+        return playwright.chromium.launch(headless=HEADLESS)
+
+
+def wait_collection_finished(page, timeout_s: float = 60.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            status = page.locator("#collection-status")
+            if (
+                status.count()
+                and status.first.get_attribute("aria-busy") != "true"
+                and status.first.locator(".spinner").count() == 0
+            ):
+                return
+        except Exception:  # noqa: BLE001 - HX-Refresh pode navegar durante o polling
+            pass
+        page.wait_for_timeout(500)
+    raise SystemExit("tempo esgotado aguardando a coleta pela UI terminar")
+
+
 def main() -> int:
     if not ALLOW_WRITES:
         raise SystemExit("Defina E2E_ALLOW_WRITES=1 e use um painel com banco temporário.")
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=HEADLESS, channel="chrome")
+        browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         page.on("dialog", lambda dialog: dialog.accept())
 
@@ -180,14 +206,27 @@ def main() -> int:
         card.get_by_role("button", name="Coletar agora").click(no_wait_after=True, timeout=10_000)
         page.wait_for_url("**/plugins?**", timeout=180_000)
         page.wait_for_load_state("domcontentloaded", timeout=30_000)
+        wait_collection_finished(page)
         body = page.locator("body").inner_text()
-        print("  coleta aguardando:", "Aguardando intervenção" in body)
+        print(
+            "  coleta pendente de intervenção:",
+            any(label in body for label in ("Reconexão pendente", "Aguardando intervenção")),
+        )
         print("  coleta renovando:", "Renovando conexão" in body)
 
         step("runs")
         page.goto(BASE + "/runs", wait_until="networkidle", timeout=60_000)
         first_text = page.locator("table.data tbody tr").first.inner_text()
-        registered = "Aguardando intervenção" in first_text or "Sucesso" in first_text
+        registered = any(
+            label in first_text
+            for label in (
+                "Reconexão pendente",
+                "Aguardando intervenção",
+                "Sucesso",
+                "Atualização parcial",
+                "Não atualizada",
+            )
+        )
         print("  run allianz:", "Allianz Seguros" in first_text)
         print("  run registrada:", registered)
 

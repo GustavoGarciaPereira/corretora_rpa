@@ -54,6 +54,29 @@ O script cobre: dashboard, filtros encadeados, busca, detalhe, atualização de
 status/histórico, HTMX da linha, planilha/exportação CSV, `/plugins`,
 “Coletar agora”, `/runs` e `/health`.
 
+### E2E sintético no CI (sem banco real)
+
+O job `e2e` do workflow usa um banco em memória temporária, povoado por
+`.opencode/skills/corretor-e2e/scripts/seed_e2e_fixture.py` (Allianz e Bradesco
+com dados fictícios e datas futuras), e roda `e2e_panel.py` em modo headless:
+
+```bash
+export DATABASE_URL=sqlite:////tmp/opencode/ci-e2e/e2e.db
+export EVIDENCE_DIR=/tmp/opencode/ci-e2e/evidence
+export DISCOVERY_DIR=/tmp/opencode/ci-e2e/discovery
+export BRADESCO_STATE_PATH=/tmp/opencode/ci-e2e/bradesco-state.json
+export ALLIANZ_STATE_PATH=/tmp/opencode/ci-e2e/allianz-state.json
+uv run python -m corretor.cli init-db
+uv run python .opencode/skills/corretor-e2e/scripts/seed_e2e_fixture.py
+uv run uvicorn corretor.main:app --host 127.0.0.1 --port 6061 &
+curl -fsS http://127.0.0.1:6061/healthz
+PANEL_URL=http://127.0.0.1:6061 E2E_ALLOW_WRITES=1 E2E_HEADLESS=1 \
+  uv run python .opencode/skills/corretor-e2e/scripts/e2e_panel.py
+```
+
+O roteiro usa Chrome do sistema e cai no Chromium do Playwright se ele não
+existir; a coleta pela UI aguarda o job em background terminar.
+
 ### Coleta pela UI
 
 - O `POST /plugins/{slug}/collect` pode levar **>60s** quando a sessão expirou.

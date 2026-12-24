@@ -858,6 +858,9 @@ menu acima; o estado é salvo quando a tela legada carregar.
   - CSRF rejeita POST sem token/inválido e aceita header/campo válidos;
   - auditoria registra ator/diff/origem da coleta e retenção expurga dados antigos.
 - Testes de mutação de HTML entram junto com o primeiro adapter real.
+- CI (`.github/workflows/ci.yml`) roda lint, pytest, build, passo explícito de
+  mutação dos parsers HTML/CSV e job E2E headless com banco sintético
+  (`seed_e2e_fixture.py`) — sem rede, sem dados reais e sem credenciais.
 - Mudanças de UI/HTMX: rodar o E2E da skill `corretor-e2e`; para escrita,
   copiar o SQLite para `/tmp` e usar `EVIDENCE_DIR` temporário.
 - Playwright usa o Chrome do sistema (`channel="chrome"`); o Chromium bundled
