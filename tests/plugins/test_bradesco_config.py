@@ -5,7 +5,7 @@ from pydantic import SecretStr
 
 from corretor.domain.entities import AdapterManifest, PluginContext
 from corretor.domain.errors import AdapterNotConfigured, AdapterSessionExpired
-from corretor.plugins.bradesco.adapter import BradescoAdapter
+from corretor.plugins.bradesco.adapter import BradescoAdapter, PlaywrightError
 from corretor.plugins.bradesco.api_adapter import BradescoApiAdapter
 from corretor.plugins.bradesco.plugin import create_adapter
 
@@ -148,3 +148,31 @@ def test_frame_normal_nao_e_login() -> None:
         content="<html><body>Consulta Expressa</body></html>",
     )
     assert adapter._frame_is_login(frame) is False
+
+
+def test_sondagem_de_login_ignora_pagina_fechando() -> None:
+    class ClosingPage(FakePage):
+        def title(self) -> str:
+            raise PlaywrightError("Target page, context or browser has been closed")
+
+        def inner_text(self, selector: str) -> str:
+            raise PlaywrightError("Target page, context or browser has been closed")
+
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = ClosingPage(
+        "https://wwwn.bradescoseguros.com.br/pnegocios/arealogada/auto/servicos/consulta-expressa"
+    )
+    assert adapter._is_login_page(page) is False
+
+
+def test_sondagem_de_login_nao_engole_erro_inesperado() -> None:
+    class BrokenPage(FakePage):
+        def title(self) -> str:
+            raise RuntimeError("bug inesperado")
+
+    adapter = BradescoAdapter(manifest(), PluginContext(settings={}))
+    page = BrokenPage(
+        "https://wwwn.bradescoseguros.com.br/pnegocios/arealogada/auto/servicos/consulta-expressa"
+    )
+    with pytest.raises(RuntimeError, match="bug inesperado"):
+        adapter._is_login_page(page)

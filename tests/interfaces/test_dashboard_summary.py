@@ -22,15 +22,12 @@ def test_resumo_reflete_filtros_de_escopo(settings) -> None:
         with app.state.container.session() as store:
             store.create_insurer("bradesco", "Bradesco Seguros", "bradesco")
             today = app.state.container.clock.today()
-            stale = app.state.container.stale_before()
 
-            global_summary = store.summary(today, stale)
-            demo_summary = store.summary(today, stale, PendencyFilters(insurer_slug="demo"))
-            bradesco_summary = store.summary(today, stale, PendencyFilters(insurer_slug="bradesco"))
-            proposal_summary = store.summary(today, stale, PendencyFilters(kind="PROPOSTA"))
-            closed_status_summary = store.summary(
-                today, stale, PendencyFilters(status="REGULARIZADA")
-            )
+            global_summary = store.summary(today)
+            demo_summary = store.summary(today, PendencyFilters(insurer_slug="demo"))
+            bradesco_summary = store.summary(today, PendencyFilters(insurer_slug="bradesco"))
+            proposal_summary = store.summary(today, PendencyFilters(kind="PROPOSTA"))
+            closed_status_summary = store.summary(today, PendencyFilters(status="REGULARIZADA"))
 
             assert global_summary.total_open == 5
             assert demo_summary.total_open == 5

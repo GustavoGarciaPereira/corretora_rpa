@@ -10,6 +10,7 @@ from corretor.domain.enums import PendencyKind
 from corretor.domain.errors import AdapterError, AdapterSessionExpired
 from corretor.plugins.allianz.adapter import (
     AllianzAdapter,
+    PlaywrightError,
     TotalsRow,
     totals_row_from_cells,
 )
@@ -404,3 +405,35 @@ def test_pagina_normal_nao_e_erro_de_checksum() -> None:
     )
 
     assert subject._is_checksum_error(page) is False
+
+
+def test_sondagem_de_login_ignora_pagina_fechando() -> None:
+    class ClosingPage:
+        url = "https://www.allianznet.com.br/drbl13/avencer/control.do"
+
+        def title(self) -> str:
+            raise PlaywrightError("Target page, context or browser has been closed")
+
+        def locator(self, selector: str):
+            raise PlaywrightError("Target page, context or browser has been closed")
+
+    subject = adapter()
+
+    assert subject._is_login_page(ClosingPage()) is False
+    assert subject._is_checksum_error(ClosingPage()) is False
+
+
+def test_sondagem_de_login_nao_engole_erro_inesperado() -> None:
+    class BrokenPage:
+        url = "https://www.allianznet.com.br/drbl13/avencer/control.do"
+
+        def title(self) -> str:
+            raise RuntimeError("bug inesperado")
+
+        def locator(self, selector: str):
+            raise AssertionError("não deveria consultar o corpo")
+
+    subject = adapter()
+
+    with pytest.raises(RuntimeError, match="bug inesperado"):
+        subject._is_login_page(BrokenPage())

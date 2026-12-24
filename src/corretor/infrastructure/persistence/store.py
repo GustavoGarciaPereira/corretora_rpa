@@ -665,7 +665,6 @@ class SqlAlchemyStore:
     def summary(
         self,
         today: date,
-        stale_before: datetime,
         filters: PendencyFilters | None = None,
     ) -> Summary:
         filters = filters or PendencyFilters()
@@ -712,7 +711,7 @@ class SqlAlchemyStore:
             total_insurers=int(total_insurers),
         )
 
-    def _view_by_id(self, pendency_id: int, today: date):
+    def _view_by_id(self, pendency_id: int):
         return self.session.execute(
             select(PendencyModel, InstallmentModel, PolicyModel, InsurerModel)
             .join(InstallmentModel, InstallmentModel.id == PendencyModel.installment_id)
@@ -722,7 +721,7 @@ class SqlAlchemyStore:
         ).first()
 
     def get_pendency_detail(self, pendency_id: int, today: date) -> PendencyDetail | None:
-        row = self._view_by_id(pendency_id, today)
+        row = self._view_by_id(pendency_id)
         if row is None:
             return None
         pendency, installment, policy, insurer = row
@@ -822,7 +821,7 @@ class SqlAlchemyStore:
                 changes=(FieldChange("workflow_status", old_status.value, status.value),),
             )
             self.session.commit()
-        row = self._view_by_id(pendency_id, today)
+        row = self._view_by_id(pendency_id)
         if row is None:
             return None
         pendency_model, installment, policy, insurer = row

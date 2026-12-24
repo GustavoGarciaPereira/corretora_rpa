@@ -36,11 +36,3 @@ class InsurerHealth:
         if self.is_stale:
             return InsurerState.STALE
         return InsurerState.OK
-
-    @property
-    def is_failing(self) -> bool:
-        return self.state in {
-            InsurerState.FAILED,
-            InsurerState.PARTIAL,
-            InsurerState.NEEDS_ATTENTION,
-        }

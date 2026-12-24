@@ -209,7 +209,7 @@ def dashboard_context(
     return {
         "request": request,
         "pendencies": store.list_pendencies(filters, today),
-        "summary": store.summary(today, container.stale_before(), filters),
+        "summary": store.summary(today, filters),
         "insurers": store.list_insurers(),
         "producer_options": _producer_options(store.list_producers()),
         "health": health,

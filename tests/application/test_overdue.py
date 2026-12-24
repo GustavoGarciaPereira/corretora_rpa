@@ -84,7 +84,7 @@ def test_mark_overdue_marca_apenas_vencidas_e_e_idempotente(container, store) ->
 
     overdue_filtered = store.list_pendencies(PendencyFilters(status="VENCIDAS"), today)
     assert [view.installment_number for view in overdue_filtered] == [1]
-    summary = store.summary(today, container.stale_before())
+    summary = store.summary(today)
     assert summary.overdue == 1
     assert summary.total_open == 1
 

@@ -65,7 +65,6 @@ class Store(Protocol):
     def summary(
         self,
         today: date,
-        stale_before: datetime,
         filters: PendencyFilters | None = None,
     ) -> Summary: ...
 

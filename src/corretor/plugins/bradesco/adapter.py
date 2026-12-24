@@ -27,6 +27,14 @@ from corretor.domain.errors import (
 from .consulta_expressa import format_query_date, parse_prestacoes_html, window_for
 from .proposals import parse_proposals_html
 
+try:
+    from playwright.sync_api import Error as PlaywrightError
+except ImportError:  # extras opcionais: `rpa` pode não estar instalado
+
+    class PlaywrightError(Exception):
+        """Substituto quando Playwright não está instalado."""
+
+
 logger = logging.getLogger(__name__)
 
 REFERER = (
@@ -203,19 +211,22 @@ class BradescoAdapter:
     def _is_login_page(self, page) -> bool:
         try:
             path = urlsplit(page.url).path.lower()
-        except Exception:
+        except (PlaywrightError, ValueError) as exc:
+            logger.debug("não foi possível ler a URL da página: %s", exc)
             path = ""
         if any(token in path for token in ("/nidp/", "/plogin", "/login")):
             return True
         try:
             title = page.title().lower()
-        except Exception:
+        except PlaywrightError as exc:
+            logger.debug("não foi possível ler o título da página: %s", exc)
             title = ""
         if "access gateway" in title:
             return True
         try:
             text = page.inner_text("body").lower()
-        except Exception:
+        except PlaywrightError as exc:
+            logger.debug("não foi possível ler o texto da página: %s", exc)
             text = ""
         return "entre com seus dados" in text
 
@@ -225,7 +236,7 @@ class BradescoAdapter:
             if any(token in path for token in ("/nidp/", "/plogin", "/login")):
                 return True
             content = frame.content().lower()
-        except Exception:
+        except (PlaywrightError, ValueError):
             return False
         return "access gateway" in content or "entre com seus dados" in content
 
@@ -233,7 +244,7 @@ class BradescoAdapter:
         try:
             modal = target.get_by_text(re.compile("sua senha expira em breve", re.IGNORECASE))
             return modal.count() > 0 and modal.first.is_visible()
-        except Exception:
+        except PlaywrightError:
             return False
 
     def _dismiss_password_modal(self, target) -> bool:
@@ -249,32 +260,33 @@ class BradescoAdapter:
                 if button.count() and button.first.is_visible():
                     button.first.click(timeout=5_000)
                     return True
-            except Exception:
+            except PlaywrightError:
                 continue
         try:
             link = target.get_by_text(re.compile("mais tarde", re.IGNORECASE))
             if link.count() and link.first.is_visible():
                 link.first.click(timeout=5_000)
                 return True
-        except Exception:
+        except PlaywrightError:
             pass
         return False
 
     def _dismiss_password_modal_js(self, target) -> bool:
         try:
             return bool(target.evaluate(_DISMISS_PASSWORD_MODAL_JS))
-        except Exception:
+        except PlaywrightError:
             return False
 
     def _dismiss_password_modal_all(self, context) -> bool:
         dismissed = False
         try:
             pages = list(context.pages)
-        except Exception:
+        except PlaywrightError as exc:
+            logger.debug("não foi possível listar páginas do contexto: %s", exc)
             pages = []
         for page in pages:
             targets = [page]
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(PlaywrightError):
                 targets.extend(page.frames)
             for target in targets:
                 if target is None:
@@ -292,17 +304,17 @@ class BradescoAdapter:
         try:
             locator.click(timeout=min(self.timeout_ms, 10_000))
             return
-        except Exception as exc:
+        except PlaywrightError as exc:
             if not self._dismiss_password_modal_all(context):
                 raise
             for page in pages:
                 if page is not None:
-                    with contextlib.suppress(Exception):
+                    with contextlib.suppress(PlaywrightError):
                         page.wait_for_timeout(500)
                     break
             try:
                 locator.click(timeout=self.timeout_ms)
-            except Exception:
+            except PlaywrightError:
                 raise exc from None
 
     def _next_page_locator(self, target):
@@ -333,13 +345,13 @@ class BradescoAdapter:
         try:
             tab.click(timeout=self.timeout_ms)
             select.wait_for(state="visible", timeout=self.timeout_ms)
-        except Exception as exc:
+        except PlaywrightError as exc:
             raise AdapterError("aba 'Outras Consultas' não abriu na Consulta Expressa") from exc
 
     def _wait_for_results(self, frame) -> None:
         try:
             frame.wait_for_function(_WAIT_RESULTS_JS, timeout=self.timeout_ms)
-        except Exception as exc:
+        except PlaywrightError as exc:
             if self._frame_is_login(frame):
                 raise AdapterSessionExpired(
                     "sessão do Bradesco expirada; refaça o login manual"
@@ -347,7 +359,7 @@ class BradescoAdapter:
             raise AdapterError("resultado de prestações pendentes não carregou") from exc
 
     def _wait_for_change(self, frame, previous_url: str) -> None:
-        with contextlib.suppress(Exception):
+        with contextlib.suppress(PlaywrightError):
             frame.wait_for_function(
                 "previous => location.href !== previous",
                 arg=previous_url,
@@ -377,7 +389,7 @@ class BradescoAdapter:
                     state="attached",
                     timeout=self.timeout_ms,
                 )
-            except Exception as exc:
+            except PlaywrightError as exc:
                 self._raise_session_or_error(
                     page,
                     "iframe da Consulta Expressa não encontrado",
@@ -400,7 +412,7 @@ class BradescoAdapter:
                     state="attached",
                     timeout=self.timeout_ms,
                 )
-            except Exception as exc:
+            except PlaywrightError as exc:
                 if self._frame_is_login(frame):
                     raise AdapterSessionExpired(
                         "sessão do Bradesco expirada; refaça o login manual"
@@ -420,7 +432,7 @@ class BradescoAdapter:
                 self._dismiss_password_modal_all(context)
                 try:
                     frame.select_option("#id-tipo-consulta", "6")
-                except Exception as exc:
+                except PlaywrightError as exc:
                     last_error = exc
                 try:
                     frame.wait_for_selector(
@@ -433,7 +445,7 @@ class BradescoAdapter:
                     )
                     filter_ready = True
                     break
-                except Exception as exc:
+                except PlaywrightError as exc:
                     last_error = exc
                     if self._frame_is_login(frame):
                         raise AdapterSessionExpired(
@@ -456,7 +468,7 @@ class BradescoAdapter:
                     [format_query_date(window.start), format_query_date(window.end)],
                 )
                 frame.select_option("select[name='corretorSucursal']", "TODOS")
-            except Exception as exc:
+            except PlaywrightError as exc:
                 raise AdapterError(
                     "não foi possível preencher o filtro de prestações pendentes"
                 ) from exc
@@ -475,7 +487,7 @@ class BradescoAdapter:
                     )
                 result_page = page_info.value
                 result_page.wait_for_load_state("domcontentloaded", timeout=self.timeout_ms)
-            except Exception as exc:
+            except PlaywrightError as exc:
                 click_error = exc
                 new_pages = [item for item in context.pages if id(item) not in existing_page_ids]
                 if new_pages:
@@ -487,7 +499,7 @@ class BradescoAdapter:
                     self._wait_for_change(result_page, previous_url)
                 else:
                     self._wait_for_results(result_page)
-            except Exception as exc:
+            except PlaywrightError as exc:
                 if click_error is not None:
                     raise AdapterError(
                         "não foi possível consultar as prestações pendentes"
@@ -510,7 +522,7 @@ class BradescoAdapter:
                     items.extend(parse_prestacoes_html(result_page.content()))
             finally:
                 if result_page is not page and result_page is not frame:
-                    with contextlib.suppress(Exception):
+                    with contextlib.suppress(PlaywrightError):
                         result_page.close()
 
             seen: set[tuple[str, int, date]] = set()
@@ -521,7 +533,7 @@ class BradescoAdapter:
                 seen.add(key)
             return items
         finally:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(PlaywrightError):
                 page.close()
 
     def fetch_pending_report(self) -> AdapterFetchResult:
@@ -538,7 +550,7 @@ class BradescoAdapter:
             with sync_playwright() as playwright:
                 try:
                     browser = playwright.chromium.launch(headless=self.headless, channel="chrome")
-                except Exception:  # noqa: BLE001 - fallback para Chromium do Playwright
+                except PlaywrightError:  # Chrome do sistema ausente; usa Chromium empacotado
                     browser = playwright.chromium.launch(headless=self.headless)
 
                 context = browser.new_context(
@@ -554,7 +566,7 @@ class BradescoAdapter:
                     browser.close()
         except (AdapterSessionExpired, AdapterError, ValidationError):
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - falha inesperada vira AdapterError redigido
             logger.exception("falha ao consultar o Bradesco")
             detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha ao consultar o Bradesco: {exc.__class__.__name__}"

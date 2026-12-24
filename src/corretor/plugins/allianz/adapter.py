@@ -24,6 +24,14 @@ from corretor.domain.errors import (
 
 from .csv_export import parse_brl_cents, parse_export
 
+try:
+    from playwright.sync_api import Error as PlaywrightError
+except ImportError:  # extras opcionais: `rpa` pode não estar instalado
+
+    class PlaywrightError(Exception):
+        """Substituto quando Playwright não está instalado."""
+
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_LEGACY_URL = "https://www.allianznet.com.br/drbl13/avencer/control.do"
@@ -99,7 +107,7 @@ class AllianzAdapter:
             with sync_playwright() as playwright:
                 try:
                     browser = playwright.chromium.launch(headless=self.headless, channel="chrome")
-                except Exception:  # noqa: BLE001 - fallback para o Chromium do Playwright
+                except PlaywrightError:  # Chrome do sistema ausente; usa Chromium empacotado
                     browser = playwright.chromium.launch(headless=self.headless)
 
                 context = browser.new_context(
@@ -115,7 +123,7 @@ class AllianzAdapter:
                     browser.close()
         except (AdapterSessionExpired, AdapterError, ValidationError):
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - falha inesperada vira AdapterError redigido
             logger.exception("falha ao consultar a Allianz")
             detail = redact_urls(" ".join(str(exc).split()))
             message = f"falha ao consultar a Allianz: {exc.__class__.__name__}"
@@ -171,7 +179,7 @@ class AllianzAdapter:
                 completed_kinds=frozenset({PendencyKind.PARCELA}),
             )
         finally:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(PlaywrightError):
                 page.close()
 
     def _load_totals(self, page) -> list[TotalsRow]:
@@ -181,7 +189,7 @@ class AllianzAdapter:
                 wait_until="domcontentloaded",
                 timeout=self.timeout_ms,
             )
-        except Exception as exc:
+        except PlaywrightError as exc:
             if self._is_login_page(page):
                 raise self._session_expired_error(page) from exc
             raise AdapterError("não foi possível abrir a tela da Allianz") from exc
@@ -193,7 +201,7 @@ class AllianzAdapter:
                 state="attached",
                 timeout=self.timeout_ms,
             )
-        except Exception as exc:
+        except PlaywrightError as exc:
             if self._is_login_page(page):
                 raise self._session_expired_error(page) from exc
             raise AdapterError("tela de Parcelas Inadimplentes não carregou") from exc
@@ -214,7 +222,7 @@ class AllianzAdapter:
                     state="attached",
                     timeout=self.timeout_ms,
                 )
-            except Exception as exc:
+            except PlaywrightError as exc:
                 if self._is_login_page(page):
                     raise self._session_expired_error(page) from exc
                 raise AdapterError("não foi possível voltar para a visão de totais") from exc
@@ -237,7 +245,7 @@ class AllianzAdapter:
             try:
                 if not next_button.is_visible() or not next_button.is_enabled():
                     break
-            except Exception:
+            except PlaywrightError:
                 break
             try:
                 with page.expect_navigation(
@@ -250,7 +258,7 @@ class AllianzAdapter:
                     state="attached",
                     timeout=self.timeout_ms,
                 )
-            except Exception as exc:
+            except PlaywrightError as exc:
                 if self._is_login_page(page):
                     raise self._session_expired_error(page) from exc
                 raise AdapterError(
@@ -383,21 +391,23 @@ class AllianzAdapter:
     def _is_checksum_error(self, page) -> bool:
         try:
             url = page.url.lower()
-        except Exception:  # noqa: BLE001 - página pode estar fechando
+        except PlaywrightError as exc:
+            logger.debug("página fechando ao checar erro de checksum: %s", exc)
             url = ""
         if "errservlet.jsp" in url and "checksum" in url:
             return True
 
         try:
             title = page.title().lower()
-        except Exception:  # noqa: BLE001
+        except PlaywrightError as exc:
+            logger.debug("não foi possível ler o título ao checar checksum: %s", exc)
             title = ""
         if "gestão de erros" not in title and "gestao de erros" not in title:
             return False
 
         try:
             text = page.locator("body").inner_text(timeout=2_000).lower()
-        except Exception:  # noqa: BLE001
+        except PlaywrightError:
             return False
         return (
             "erro de validação de dados" in text
@@ -420,13 +430,15 @@ class AllianzAdapter:
     def _is_login_page(self, page) -> bool:
         try:
             path = urlsplit(page.url).path.lower()
-        except Exception:
+        except (PlaywrightError, ValueError) as exc:
+            logger.debug("não foi possível ler a URL da página da Allianz: %s", exc)
             path = ""
         if any(token in path for token in ("/login", "/nidp/", "/plogin", "/idp/")):
             return True
         try:
             title = page.title().lower()
-        except Exception:
+        except PlaywrightError as exc:
+            logger.debug("não foi possível ler o título da página da Allianz: %s", exc)
             title = ""
         if (
             "access gateway" in title
@@ -437,7 +449,8 @@ class AllianzAdapter:
             return True
         try:
             text = page.locator("body").inner_text(timeout=2_000).lower()
-        except Exception:
+        except PlaywrightError as exc:
+            logger.debug("não foi possível ler o texto da página da Allianz: %s", exc)
             text = ""
         return (
             "entre com seus dados" in text

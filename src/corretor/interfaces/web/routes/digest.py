@@ -35,7 +35,7 @@ def _digest_data(store: SqlAlchemyStore, container: Container) -> dict:
     rows = []
     alerts = []
     for item in health:
-        summary = store.summary(today, stale_before, PendencyFilters(insurer_slug=item.slug))
+        summary = store.summary(today, PendencyFilters(insurer_slug=item.slug))
         rows.append(
             {
                 "health": item,
