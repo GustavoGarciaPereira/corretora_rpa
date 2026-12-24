@@ -284,3 +284,51 @@ def test_detalhe_sensivel_da_api_fica_apenas_na_evidencia(container, store) -> N
         )
     )
     assert document["payload"]["details"]["response_body"].startswith("CPF 12345678901")
+
+
+def test_regularizada_ausente_reabre_ao_reaparecer(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticAdapter([raw(1)])
+    service = service_for(container, store, adapter)
+    today = container.clock.today()
+
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    adapter.items = []
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    missing = store.list_pendencies(PendencyFilters(), today)
+    assert missing[0].workflow_status is WorkflowStatus.REGULARIZADA
+
+    adapter.items = [raw(1)]
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    reopened = store.list_pendencies(PendencyFilters(), today)
+    assert reopened[0].workflow_status is WorkflowStatus.DETECTADA
+    detail = store.get_pendency_detail(reopened[0].id, today)
+    assert detail is not None
+    assert any(event.note == "Reapareceu na coleta" for event in detail.events)
+
+
+def test_descartada_reaparece_sem_reabrir_e_registra_evento(container, store) -> None:
+    store.create_insurer("demo", "Seguradora Demo", "demo")
+    adapter = StaticAdapter([raw(1)])
+    service = service_for(container, store, adapter)
+    today = container.clock.today()
+
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    adapter.items = []
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    views = store.list_pendencies(PendencyFilters(), today)
+    container.pendency_service(store).update_status(
+        views[0].id,
+        WorkflowStatus.DESCARTADA,
+        note="Duplicada",
+    )
+
+    adapter.items = [raw(1)]
+    assert service.collect("demo").status is RunStatus.SUCCESS
+    restored = store.list_pendencies(PendencyFilters(), today)
+    assert restored[0].workflow_status is WorkflowStatus.DESCARTADA
+    detail = store.get_pendency_detail(restored[0].id, today)
+    assert detail is not None
+    assert any(
+        event.note == "Reapareceu após descarte; revisar manualmente" for event in detail.events
+    )

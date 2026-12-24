@@ -62,6 +62,8 @@ class Store(Protocol):
 
     def list_pendencies(self, filters: PendencyFilters, today: date) -> list[PendencyView]: ...
 
+    def count_by_status(self, filters: PendencyFilters, status: WorkflowStatus) -> int: ...
+
     def summary(
         self,
         today: date,
