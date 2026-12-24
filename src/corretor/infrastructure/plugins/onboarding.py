@@ -14,6 +14,8 @@ from corretor.application.logic import (
 )
 from corretor.domain.entities import AdapterManifest
 
+from .recipe import load_recipe_file
+
 FORBIDDEN_IMPORT_PREFIXES: tuple[str, ...] = (
     "corretor.infrastructure",
     "corretor.interfaces",
@@ -95,6 +97,14 @@ def inspect_plugin_dir(
     manifest, manifest_error = _read_manifest(path)
 
     plugin_module = (path / "plugin.py").exists()
+    recipe_path = path / "recipe.yaml"
+    recipe_file = recipe_path.is_file()
+    recipe_error = ""
+    if recipe_file:
+        try:
+            load_recipe_file(recipe_path)
+        except Exception as exc:  # noqa: BLE001 - receita inválida vira diagnóstico
+            recipe_error = str(exc)
     create_adapter = False
     fetch_pending = False
     imports: set[str] = set()
@@ -151,6 +161,8 @@ def inspect_plugin_dir(
         plugin_module=plugin_module,
         create_adapter=create_adapter,
         fetch_pending=fetch_pending,
+        recipe_file=recipe_file,
+        recipe_error=recipe_error,
         forbidden_imports=forbidden,
         session_state_path=session.state_path if session else "",
         session_login_url=session.login_url if session else "",

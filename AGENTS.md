@@ -76,6 +76,7 @@ agendador ativo e validar os termos de uso (Etapas 1 e 3 do `docs/PLANO.md`).
 | `docs/PRD.md` | **Fonte da verdade de produto**: problema, escopo, regras, critérios de aceitação e UX |
 | `docs/PLANO.md` | Passo a passo de execução, entregas, estimativas e critérios de aceite por etapa |
 | `docs/BACKLOG-INTEGRACOES.md` | Backlog de integração das plataformas de seguradoras, com habilitadores, ondas e checklist de onboarding |
+| `docs/RECEITAS.md` | Formato e operação de receitas declarativas (`mode: recipe`) para plugins DOM |
 | `AGENTS.md` | Guia de engenharia: arquitetura, convenções, segurança e comandos |
 | `.opencode/skills/corretor-e2e/SKILL.md` | Procedimento de E2E/Playwright: painel, banco temporário, login manual, HTMX e limpeza |
 | `ideia_fluxo.txt` | Contexto original da dor (histórico) |
@@ -427,8 +428,12 @@ def create_adapter(manifest: AdapterManifest, context: PluginContext) -> DemoAda
   `config:` (defaults tipados) e `secret_config:` (chaves viram `SecretStr` no
   `PluginContext`). `Settings` contém só opções do núcleo e rejeita chaves
   desconhecidas que não estejam declaradas nos manifests dos plugins.
-- Receita declarativa (`mode: recipe`) entra na Etapa 3; o loader já reserva o
-  campo.
+- Receita declarativa (`mode: recipe`): o loader cria o `RecipeAdapter`
+  genérico a partir de `recipe.yaml` (sem `plugin.py`), com seletores de
+  fallback, mapeamento de colunas por cabeçalho, extração por `records`/`table`,
+  validação de schema/negócio e falha explícita em layout inválido. Formato e
+  operação em `docs/RECEITAS.md`; exemplo testado contra fixture em
+  `tests/plugins/fixtures/recipes/recipe_porto/`.
 
 ### Resiliência a mudança de HTML
 

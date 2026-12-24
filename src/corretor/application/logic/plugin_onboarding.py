@@ -33,6 +33,8 @@ class PluginFacts:
     plugin_module: bool = True
     create_adapter: bool = True
     fetch_pending: bool = True
+    recipe_file: bool = False
+    recipe_error: str = ""
     forbidden_imports: tuple[str, ...] = ()
     session_state_path: str = ""
     session_login_url: str = ""
@@ -181,29 +183,47 @@ def build_onboarding_report(facts: PluginFacts) -> OnboardingReport:
                 hint="Corrija o import/create_adapter e rode `corretor plugin check <slug>`.",
             )
         )
-    checks.append(
-        _check(
-            "contract",
-            "Contrato do adapter",
-            facts.plugin_module and facts.create_adapter and facts.fetch_pending,
-            detail=(
-                "faltando: "
-                + ", ".join(
-                    label
-                    for label, present in (
-                        ("plugin.py", facts.plugin_module),
-                        ("create_adapter()", facts.create_adapter),
-                        ("fetch_pending()", facts.fetch_pending),
-                    )
-                    if not present
-                )
-            ),
-            hint=(
-                "`plugin.py` deve expor `create_adapter(manifest, context)` e o "
-                "adapter `fetch_pending()`."
-            ),
+    if facts.mode == "recipe":
+        checks.append(
+            _check(
+                "contract",
+                "Receita declarativa válida",
+                facts.recipe_file and not facts.recipe_error,
+                detail=(
+                    facts.recipe_error
+                    if facts.recipe_error
+                    else ("" if facts.recipe_file else "recipe.yaml ausente")
+                ),
+                hint=(
+                    "Declare `recipe.yaml` seguindo `docs/RECEITAS.md` e rode "
+                    "`corretor plugin check <slug>`."
+                ),
+            )
         )
-    )
+    else:
+        checks.append(
+            _check(
+                "contract",
+                "Contrato do adapter",
+                facts.plugin_module and facts.create_adapter and facts.fetch_pending,
+                detail=(
+                    "faltando: "
+                    + ", ".join(
+                        label
+                        for label, present in (
+                            ("plugin.py", facts.plugin_module),
+                            ("create_adapter()", facts.create_adapter),
+                            ("fetch_pending()", facts.fetch_pending),
+                        )
+                        if not present
+                    )
+                ),
+                hint=(
+                    "`plugin.py` deve expor `create_adapter(manifest, context)` e o "
+                    "adapter `fetch_pending()`."
+                ),
+            )
+        )
     checks.append(
         _check(
             "read_only",

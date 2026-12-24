@@ -23,6 +23,7 @@ jobs:
           tests/plugins/test_bradesco_proposals.py
           tests/plugins/test_bradesco_consulta_expressa.py
           tests/plugins/test_allianz_csv.py
+          tests/plugins/test_recipe_extractor.py
       - run: uv build
 
   e2e:

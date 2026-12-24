@@ -1,0 +1,11 @@
+slug: porto-recipe
+name: Porto Seguro (Receita)
+version: 0.1.0
+description: Exemplo de coleta por receita declarativa contra fixture local
+mode: recipe
+status: discovery
+capabilities:
+  - read_only
+requires_session: false
+config:
+  porto_receita_url: https://portal.example.invalid/parcelas

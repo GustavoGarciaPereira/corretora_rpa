@@ -218,8 +218,10 @@ de layout sem aumentar o risco operacional.
   andamento; MFA/captcha e termos de uso ainda a validar.
 - Estratégia de coleta, nesta ordem: **API oficial > endpoint interno (XHR/JSON)
   > DOM com Playwright**.
-- **Receita declarativa** (`mode: recipe`): loader, `recipe.yaml` versionado por
-  seguradora, seletores semânticos com fallback por campo e validação de schema.
+- **Receita declarativa** (`mode: recipe`): implementada em 2026-12-24 com
+  validação de schema, extrator genérico por tabela/cabeçalho ou registros,
+  adapter guiado por `recipe.yaml` (sem código do plugin), erros explícitos e
+  testes de mutação; formato em `docs/RECEITAS.md`.
 - **Testes de mutação de HTML** para todos os adapters DOM: classes, ordem de
   colunas, wrappers e labels.
 - **Saúde por seguradora e métricas** de coleta (última execução, último

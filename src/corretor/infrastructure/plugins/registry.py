@@ -8,12 +8,15 @@ from pathlib import Path
 
 import yaml
 
+from corretor.application.logic import Recipe
 from corretor.domain.entities import AdapterManifest, PluginContext
 from corretor.domain.errors import PluginError
 from corretor.domain.ports import InsurerAdapter
 
 from .loaded_plugin import LoadedPlugin
 from .plugin_load_error import PluginLoadError
+from .recipe import load_recipe_file
+from .recipe_adapter import RecipeAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +52,8 @@ class PluginRegistry:
 
     def _load_dir(self, path: Path) -> None:
         manifest_path = path / "manifest.yaml"
-        plugin_path = path / "plugin.py"
-        if not manifest_path.exists() or not plugin_path.exists():
-            self._errors.append(PluginLoadError(str(path), "manifest.yaml ou plugin.py ausente"))
+        if not manifest_path.exists():
+            self._errors.append(PluginLoadError(str(path), "manifest.yaml ausente"))
             return
         try:
             data = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
@@ -61,21 +63,38 @@ class PluginRegistry:
                 data["capabilities"] = tuple(data["capabilities"])
             manifest = AdapterManifest(**data)
 
-            module_name = f"_corretor_plugin_{manifest.slug}_{abs(hash(path.resolve()))}"
-            spec = importlib.util.spec_from_file_location(
-                module_name,
-                plugin_path,
-                submodule_search_locations=[str(path)],
-            )
-            if spec is None or spec.loader is None:
-                raise PluginError("não foi possível carregar plugin.py")
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            spec.loader.exec_module(module)
+            if manifest.mode == "recipe":
+                recipe_path = path / "recipe.yaml"
+                if not recipe_path.is_file():
+                    raise PluginError("recipe.yaml ausente para plugin mode: recipe")
+                recipe = load_recipe_file(recipe_path)
 
-            factory = getattr(module, "create_adapter", None)
-            if not callable(factory):
-                raise PluginError("plugin.py não expõe create_adapter(manifest, context)")
+                def factory(
+                    manifest: AdapterManifest,
+                    context: PluginContext,
+                    recipe: Recipe = recipe,
+                ) -> InsurerAdapter:
+                    return RecipeAdapter(manifest, recipe, context)
+
+            else:
+                plugin_path = path / "plugin.py"
+                if not plugin_path.exists():
+                    raise PluginError("plugin.py ausente para plugin mode: python")
+                module_name = f"_corretor_plugin_{manifest.slug}_{abs(hash(path.resolve()))}"
+                spec = importlib.util.spec_from_file_location(
+                    module_name,
+                    plugin_path,
+                    submodule_search_locations=[str(path)],
+                )
+                if spec is None or spec.loader is None:
+                    raise PluginError("não foi possível carregar plugin.py")
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                spec.loader.exec_module(module)
+
+                factory = getattr(module, "create_adapter", None)
+                if not callable(factory):
+                    raise PluginError("plugin.py não expõe create_adapter(manifest, context)")
 
             adapter = factory(manifest, self._context_for(manifest))
             if not hasattr(adapter, "fetch_pending") or not callable(adapter.fetch_pending):

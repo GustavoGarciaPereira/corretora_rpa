@@ -142,6 +142,43 @@ def test_discovery_gera_aviso_sem_bloqueio() -> None:
     assert "ready" in status_check.hint
 
 
+def test_receita_valida_cumpre_contrato_sem_plugin_py() -> None:
+    report = build_onboarding_report(
+        PluginFacts(
+            slug="porto",
+            name="Porto",
+            mode="recipe",
+            plugin_module=False,
+            create_adapter=False,
+            fetch_pending=False,
+            recipe_file=True,
+        )
+    )
+
+    assert report.ready
+    contract = next(check for check in report.checks if check.key == "contract")
+    assert contract.status == CHECK_OK
+
+
+def test_receita_invalida_bloqueia_contrato() -> None:
+    report = build_onboarding_report(
+        PluginFacts(
+            slug="porto",
+            name="Porto",
+            mode="recipe",
+            plugin_module=False,
+            create_adapter=False,
+            fetch_pending=False,
+            recipe_file=True,
+            recipe_error="recipe.yaml inválido: versão",
+        )
+    )
+
+    assert "contract" in _keys(report.blockers)
+    contract = next(check for check in report.checks if check.key == "contract")
+    assert "recipe.yaml inválido" in contract.detail
+
+
 def test_disabled_gera_aviso() -> None:
     report = build_onboarding_report(PluginFacts(slug="demo", name="Demo", status="disabled"))
 

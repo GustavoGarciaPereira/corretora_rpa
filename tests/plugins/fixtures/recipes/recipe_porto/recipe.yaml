@@ -1,0 +1,37 @@
+version: 1
+kind: PARCELA
+source:
+  url: https://portal.example.invalid/parcelas
+  url_config: porto_receita_url
+  wait_for:
+    - "table[data-testid='parcelas-pendentes']"
+  timeout_ms: 30000
+table:
+  selectors:
+    - "table[data-testid='parcelas-pendentes']"
+    - "table#parcelas"
+    - "section.resultados table"
+  columns:
+    policy_number:
+      headers: [Apólice, Proposta]
+    insured_name:
+      headers: [Segurado, Nome do segurado]
+    branch:
+      headers: [Ramo, Produto]
+    installment_number:
+      headers: [Parcela, Nº da parcela]
+    due_date:
+      headers: [Vencimento, Data de vencimento]
+    amount_cents:
+      headers: [Valor, "Valor (R$)"]
+    producer:
+      headers: [Produtor, Corretor]
+      required: false
+    boleto_url:
+      headers: [Boleto]
+      required: false
+      selectors: ["a[href]", a]
+      attributes: [href]
+    external_id:
+      headers: ["ID externo", Código]
+      required: false
