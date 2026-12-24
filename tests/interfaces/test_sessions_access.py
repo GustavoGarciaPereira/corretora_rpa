@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from corretor.interfaces.web.app import create_app
@@ -35,7 +36,9 @@ def test_sessions_permite_loopback(settings) -> None:
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
         response = client.get("/sessions")
         assert response.status_code == 200
-        assert "Conexões" in response.text
+        soup = BeautifulSoup(response.text, "html.parser")
+        assert soup.select_one("h1") is not None
+        assert soup.select_one(".plugin-grid") is not None
 
 
 def test_sessions_permite_remoto_quando_configurado(settings) -> None:

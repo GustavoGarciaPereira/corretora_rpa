@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from corretor.infrastructure.plugins import scaffold_plugin
@@ -19,11 +20,14 @@ def test_plugins_mostra_onboarding_e_prontidao(tmp_path: Path, settings) -> None
         page = client.get("/plugins")
 
     assert page.status_code == 200
-    assert "Adicionar seguradora" in page.text
-    assert "plugin new" in page.text
-    assert "Acme Seguros" in page.text
-    assert "Porto Seguros" in page.text
-    assert "Pronto para homologar" in page.text
-    assert "1 bloqueio para ativar" in page.text
-    assert "login_url" in page.text
-    assert "Prontidão para produção" in page.text
+    soup = BeautifulSoup(page.text, "html.parser")
+    onboarding = soup.select_one("#onboarding")
+    assert onboarding is not None
+    assert onboarding.select_one("code") is not None
+    acme = soup.select_one("[data-plugin-card='acme'][data-onboarding-ready='true']")
+    assert acme is not None
+    assert acme.select_one("[data-onboarding-badge='ready']") is not None
+    porto = soup.select_one("[data-plugin-card='porto'][data-blocker-count='1']")
+    assert porto is not None
+    assert porto.select_one("[data-onboarding-badge='blocked']") is not None
+    assert "login_url" in porto.get_text()

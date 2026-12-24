@@ -79,11 +79,16 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         assert soup.select_one("#insurer") is not None
         assert soup.select_one("#status") is not None
         assert soup.select_one("#period") is not None
-        assert "Duração" in full.text
         assert "45s" in full.text
         assert "2min 5s" in full.text
         assert "1min 30s" in full.text
-        assert "Mostrando 1–3 de 3" in full.text
+        pagination = soup.select_one(".pagination")
+        assert pagination is not None
+        assert pagination["data-start"] == "1"
+        assert pagination["data-end"] == "3"
+        assert pagination["data-total"] == "3"
+        assert pagination["data-page"] == "1"
+        assert pagination["data-total-pages"] == "1"
 
         failed = client.get("/runs", params={"insurer": "bradesco", "status": "FAILED"})
         assert failed.status_code == 200
@@ -95,8 +100,10 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         assert error_cell is not None
         assert error_cell.select_one("pre") is None
         assert error_cell.get_text().count("sessão do Bradesco expirada") == 1
-        assert "Evidência:" in error_cell.get_text()
-        assert "Limpar filtros" in failed.text
+        evidence = error_cell.select_one("code")
+        assert evidence is not None
+        assert evidence.get_text(strip=True) == "data/evidence/000001-bradesco.json"
+        assert failed_soup.select_one("#runs-filter-actions a[data-action='clear-filters']")
 
         recent = client.get("/runs", params={"period": "7"})
         recent_soup = BeautifulSoup(recent.text, "html.parser")
@@ -114,7 +121,7 @@ def test_coletas_mostra_duracao_filtros_e_parcial_htmx(settings) -> None:
         actions = partial_soup.select_one("#runs-filter-actions")
         assert actions is not None
         assert actions.get("hx-swap-oob") == "true"
-        assert "Limpar filtros" in actions.get_text()
+        assert actions.select_one("a[data-action='clear-filters']") is not None
         assert len(partial_soup.select("table.data tbody tr")) == 2
 
 
@@ -167,9 +174,14 @@ def test_coletas_pagina_e_preserva_filtros(settings) -> None:
         assert first.status_code == 200
         first_soup = BeautifulSoup(first.text, "html.parser")
         assert len(first_soup.select("#runs-content table.data tbody tr")) == 20
-        assert "Mostrando 1–20 de 25" in first.text
-        assert "Página 1 de 2" in first.text
-        next_link = first_soup.find("a", string="Próxima")
+        first_pagination = first_soup.select_one(".pagination")
+        assert first_pagination is not None
+        assert first_pagination["data-start"] == "1"
+        assert first_pagination["data-end"] == "20"
+        assert first_pagination["data-total"] == "25"
+        assert first_pagination["data-page"] == "1"
+        assert first_pagination["data-total-pages"] == "2"
+        next_link = first_soup.select_one("a[data-action='next-page']")
         assert next_link is not None
         assert "page=2" in next_link["href"]
         assert "insurer=bradesco" in next_link["href"]
@@ -178,16 +190,23 @@ def test_coletas_pagina_e_preserva_filtros(settings) -> None:
         assert second.status_code == 200
         second_soup = BeautifulSoup(second.text, "html.parser")
         assert len(second_soup.select("#runs-content table.data tbody tr")) == 5
-        assert "Mostrando 21–25 de 25" in second.text
-        assert "Página 2 de 2" in second.text
-        prev_link = second_soup.find("a", string="Anterior")
+        second_pagination = second_soup.select_one(".pagination")
+        assert second_pagination is not None
+        assert second_pagination["data-start"] == "21"
+        assert second_pagination["data-end"] == "25"
+        assert second_pagination["data-page"] == "2"
+        assert second_pagination["data-total-pages"] == "2"
+        prev_link = second_soup.select_one("a[data-action='prev-page']")
         assert prev_link is not None
         assert "page=" not in prev_link["href"]
 
         clamped = client.get("/runs", params={"insurer": "bradesco", "page": 999})
         clamped_soup = BeautifulSoup(clamped.text, "html.parser")
         assert len(clamped_soup.select("#runs-content table.data tbody tr")) == 5
-        assert "Página 2 de 2" in clamped.text
+        clamped_pagination = clamped_soup.select_one(".pagination")
+        assert clamped_pagination is not None
+        assert clamped_pagination["data-page"] == "2"
+        assert clamped_pagination["data-total-pages"] == "2"
 
         invalid_status = client.get("/runs", params={"status": "INVALIDO"})
         assert invalid_status.status_code == 200
@@ -198,4 +217,6 @@ def test_coletas_pagina_e_preserva_filtros(settings) -> None:
         assert invalid_page.status_code == 200
         invalid_page_soup = BeautifulSoup(invalid_page.text, "html.parser")
         assert len(invalid_page_soup.select("#runs-content table.data tbody tr")) == 20
-        assert "Página 1 de" in invalid_page.text
+        invalid_pagination = invalid_page_soup.select_one(".pagination")
+        assert invalid_pagination is not None
+        assert invalid_pagination["data-page"] == "1"

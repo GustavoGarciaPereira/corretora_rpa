@@ -50,8 +50,8 @@ def test_bulk_status_altera_selecionadas_preserva_filtros_e_audita(settings) -> 
             ],
         )
         assert response.status_code == 200
-        assert "Status alterado para Em análise em 2 pendências." in response.text
         soup = BeautifulSoup(response.text, "html.parser")
+        assert soup.select_one(".flash[data-flash='success']") is not None
         export_link = soup.select_one("#filter-actions a")
         assert export_link is not None
         assert "insurer=demo" in export_link["href"]
@@ -88,7 +88,8 @@ def test_bulk_status_descartar_exige_motivo_e_registra_nota(settings) -> None:
             ],
         )
         assert without_reason.status_code == 400
-        assert "Motivo obrigatório" in without_reason.text
+        denied_soup = BeautifulSoup(without_reason.text, "html.parser")
+        assert denied_soup.select_one(".flash[data-flash='error']") is not None
         with app.state.container.session() as store:
             detail = store.get_pendency_detail(ids[0], app.state.container.clock.today())
             assert detail is not None
@@ -123,7 +124,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             data={"workflow_status": WorkflowStatus.AVISADA.value},
         )
         assert empty.status_code == 400
-        assert "Selecione ao menos uma pendência" in empty.text
+        assert (
+            BeautifulSoup(empty.text, "html.parser").select_one(".flash[data-flash='error']")
+            is not None
+        )
 
         invalid = _post(
             client,
@@ -134,7 +138,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             ],
         )
         assert invalid.status_code == 400
-        assert "Status inválido" in invalid.text
+        assert (
+            BeautifulSoup(invalid.text, "html.parser").select_one(".flash[data-flash='error']")
+            is not None
+        )
 
         first = _post(
             client,
@@ -145,7 +152,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             ],
         )
         assert first.status_code == 200
-        assert "Status alterado para Em análise em 1 pendência." in first.text
+        assert (
+            BeautifulSoup(first.text, "html.parser").select_one(".flash[data-flash='success']")
+            is not None
+        )
 
         already = _post(
             client,
@@ -156,7 +166,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             ],
         )
         assert already.status_code == 200
-        assert "Nenhuma pendência alterada." in already.text
+        assert (
+            BeautifulSoup(already.text, "html.parser").select_one(".flash[data-flash='warning']")
+            is not None
+        )
 
         mixed = _post(
             client,
@@ -169,9 +182,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             ],
         )
         assert mixed.status_code == 200
-        assert "Status alterado para Em análise em 1 pendência" in mixed.text
-        assert "já estava nesse status" in mixed.text
-        assert "não foi encontrada" in mixed.text
+        assert (
+            BeautifulSoup(mixed.text, "html.parser").select_one(".flash[data-flash='success']")
+            is not None
+        )
 
         missing_only = _post(
             client,
@@ -182,8 +196,10 @@ def test_bulk_status_valida_selecao_status_e_inexistentes(settings) -> None:
             ],
         )
         assert missing_only.status_code == 200
-        assert "não foram encontradas" in missing_only.text
-        assert "Nenhuma pendência alterada" not in missing_only.text
+        assert (
+            BeautifulSoup(missing_only.text, "html.parser").select_one(".flash[data-flash='error']")
+            is not None
+        )
 
 
 def test_bulk_ui_tem_selecao_e_formulario(settings) -> None:

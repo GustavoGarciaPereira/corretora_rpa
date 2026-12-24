@@ -1,16 +1,16 @@
 {% if message %}
-<div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
+<div class="flash {{ message_kind }}" data-flash="{{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
 {% if show_overdue_cta %}
-<div class="flash warning" role="status">
+<div class="flash warning" data-notice="overdue-cta" role="status">
   <strong>{{ overdue_action_count|pluralize("pendência vencida precisa", "pendências vencidas precisam") }} de ação.</strong>
-  <a href="{{ overdue_cta_url }}">Ver em Precisa de ação</a>.
+  <a href="{{ overdue_cta_url }}" data-action="view-overdue">Ver em Precisa de ação</a>.
 </div>
 {% endif %}
 
 {% if auto_collection.warning %}
-<div class="flash warning" role="status">
+<div class="flash warning" data-notice="auto-collection" role="status">
   {{ auto_collection.warning }}
   <a href="/plugins">Ver seguradoras</a>.
 </div>
@@ -27,14 +27,15 @@
 {% endfor %}
 
 {% if error_items %}
-<section class="panel error-panel" aria-labelledby="error-title">
+<section class="panel error-panel" aria-labelledby="error-title"
+         data-testid="error-panel" data-error-count="{{ error_items|length }}">
   <div class="panel-header">
     <strong id="error-title">Atualizações pendentes</strong>
     <a href="/runs">ver coletas</a>
   </div>
   <div class="error-list">
     {% for item in error_items %}
-    <article class="error-item">
+    <article class="error-item" data-insurer-slug="{{ item.slug }}" data-state="{{ item.state.value }}">
       <div class="error-head">
         <strong>{{ item.name }}</strong>
         <span class="badge {{ item.state.css_class }}">{{ item.state.label }}</span>
@@ -67,6 +68,7 @@
 <div class="insurer-strip">
   {% for item in health %}
   <a class="pill {{ item.state.css_class }}" href="/?insurer={{ item.slug }}"
+     data-insurer-slug="{{ item.slug }}" data-state="{{ item.state.value }}"
      title="Filtrar pendências de {{ item.name }}"
      aria-label="Filtrar pendências de {{ item.name }}">
     {{ item.name }} · {{ item.state.label }}

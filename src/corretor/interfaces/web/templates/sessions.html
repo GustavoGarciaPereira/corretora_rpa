@@ -16,7 +16,7 @@
 </div>
 
 {% if expired %}
-<div class="flash success">
+<div class="flash success" data-notice="expired">
   Conexão forçada a expirar. O arquivo local foi removido; a próxima coleta
   tentará o login automático.
 </div>
@@ -25,7 +25,8 @@
 <div class="plugin-grid">
   {% for row in rows %}
   {% set item = row.health %}
-  <article class="card plugin-card">
+  <article class="card plugin-card" data-session-card="{{ item.slug }}"
+           data-state-exists="{{ 'true' if row.state_exists else 'false' }}">
     <div class="plugin-head">
       <strong>{{ item.name }}</strong>
       <span class="badge {{ row.badge }}">{{ row.label }}</span>
@@ -48,7 +49,7 @@
     {% set needs_renewal = item.state.needs_attention or not row.state_exists %}
     {% include "partials/renewal_status.html" %}
 
-    <details class="advanced">
+    <details class="advanced" data-testid="session-advanced">
       <summary class="small muted">Avançado (estado da conexão e comando manual)</summary>
       <div class="session-box">
         <div>
@@ -63,7 +64,7 @@
         <p class="muted small">{{ row.manual_hint }}</p>
       </details>
       {% if row.state_exists and renewal.status != 'running' %}
-      <details class="danger-zone">
+      <details class="danger-zone" data-testid="test-options">
         <summary class="small muted">Opções de teste</summary>
         <form method="post" action="/sessions/{{ item.slug }}/expire"
               data-confirm="Remover a conexão salva de {{ item.name }}?">

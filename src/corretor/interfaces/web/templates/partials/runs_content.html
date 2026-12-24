@@ -5,17 +5,22 @@
   </div>
   {% include "partials/runs_table.html" %}
   {% if total %}
-  <div class="pagination">
+  <div class="pagination"
+       data-start="{{ start_index }}"
+       data-end="{{ end_index }}"
+       data-total="{{ total }}"
+       data-page="{{ page }}"
+       data-total-pages="{{ total_pages }}">
     <span class="muted small">
       Mostrando {{ start_index }}–{{ end_index }} de {{ total }}
     </span>
     <div class="pagination-actions">
       {% if has_prev %}
-      <a class="btn" href="{{ prev_url }}">Anterior</a>
+      <a class="btn" href="{{ prev_url }}" data-action="prev-page">Anterior</a>
       {% endif %}
       <span class="muted small">Página {{ page }} de {{ total_pages }}</span>
       {% if has_next %}
-      <a class="btn" href="{{ next_url }}">Próxima</a>
+      <a class="btn" href="{{ next_url }}" data-action="next-page">Próxima</a>
       {% endif %}
     </div>
   </div>

@@ -11,10 +11,13 @@
 </div>
 
 {% if message %}
-<div class="flash {{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
+<div class="flash {{ message_kind }}" data-flash="{{ message_kind }}" role="status" aria-live="polite">{{ message }}</div>
 {% endif %}
 
-<section class="panel" aria-labelledby="auto-collection-title">
+<section class="panel" id="auto-collection" aria-labelledby="auto-collection-title"
+         data-ready="{{ auto_collection.ready|join(',') }}"
+         data-discovery="{{ auto_collection.discovery|join(',') }}"
+         data-scheduler="{{ 'running' if auto_collection.scheduler.running else ('enabled' if auto_collection.scheduler.enabled else 'disabled') }}">
   <div class="panel-header">
     <strong id="auto-collection-title">Coleta automática</strong>
     {% if auto_collection.scheduler.running %}
@@ -87,7 +90,13 @@
 
 <div class="plugin-grid">
   {% for manifest in manifests %}
-  <article class="card plugin-card">
+  {% set report = onboarding_by_slug.get(manifest.slug) %}
+  <article class="card plugin-card" data-plugin-card="{{ manifest.slug }}"
+           data-plugin-status="{{ manifest.status }}"
+           data-onboarding-ready="{{ 'true' if report and report.ready else 'false' }}"
+           data-onboarding-auto-ready="{{ 'true' if report and report.auto_ready else 'false' }}"
+           data-blocker-count="{{ report.blockers|length if report else 0 }}"
+           data-warning-count="{{ report.warnings|length if report else 0 }}">
     <div class="plugin-head">
       <strong>{{ manifest.name }}</strong>
       {% if manifest.slug == 'demo' %}
@@ -116,11 +125,11 @@
     <div class="plugin-health plugin-onboarding">
       <div>
         {% if report.auto_ready %}
-        <span class="badge success">Pronto para produção</span>
+        <span class="badge success" data-onboarding-badge="auto-ready">Pronto para produção</span>
         {% elif report.ready %}
-        <span class="badge warn">Pronto para homologar</span>
+        <span class="badge warn" data-onboarding-badge="ready">Pronto para homologar</span>
         {% else %}
-        <span class="badge danger">{{ report.blockers|length|pluralize("bloqueio", "bloqueios") }} para ativar</span>
+        <span class="badge danger" data-onboarding-badge="blocked">{{ report.blockers|length|pluralize("bloqueio", "bloqueios") }} para ativar</span>
         {% endif %}
       </div>
       {% if report.blockers or report.warnings %}
@@ -154,7 +163,7 @@
     </div>
     {% endif %}
 
-    <details class="advanced">
+    <details class="advanced" data-testid="technical-details">
       <summary class="small muted">Detalhes técnicos</summary>
       <div class="plugin-meta">
         <span>Identificador: {{ manifest.slug }} · versão {{ manifest.version }} · {{ manifest.mode }}</span>
@@ -178,7 +187,7 @@
   {% endfor %}
 </div>
 
-<section class="panel" aria-labelledby="onboarding-title">
+<section class="panel" id="onboarding" aria-labelledby="onboarding-title">
   <div class="panel-header">
     <strong id="onboarding-title">Adicionar seguradora</strong>
   </div>

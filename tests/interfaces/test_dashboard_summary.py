@@ -7,12 +7,9 @@ from corretor.application.dto import PendencyFilters
 from corretor.interfaces.web.app import create_app
 
 
-def summary_cards(html: str) -> tuple[list[int], list[str]]:
+def summary_cards(html: str) -> dict[str, BeautifulSoup]:
     soup = BeautifulSoup(html, "html.parser")
-    cards = soup.select(".cards .card")
-    values = [int(card.select_one(".value").get_text(strip=True)) for card in cards]
-    labels = [card.select_one(".label").get_text(" ", strip=True) for card in cards]
-    return values, labels
+    return {card["data-card"]: card for card in soup.select(".cards .card[data-card]")}
 
 
 def test_resumo_reflete_filtros_de_escopo(settings) -> None:
@@ -38,29 +35,26 @@ def test_resumo_reflete_filtros_de_escopo(settings) -> None:
             assert demo_summary.total_insurers == 1
             assert bradesco_summary.total_insurers == 1
 
-        global_values, global_labels = summary_cards(client.get("/").text)
-        assert global_values[0] == 5
-        assert "de 2" in global_labels[3]
+        global_cards = summary_cards(client.get("/").text)
+        assert global_cards["open"]["data-value"] == "5"
+        assert global_cards["attention"]["data-total-insurers"] == "2"
 
-        demo_values, demo_labels = summary_cards(client.get("/", params={"insurer": "demo"}).text)
-        assert demo_values[0] == 5
-        assert "de 1" in demo_labels[3]
+        demo_cards = summary_cards(client.get("/", params={"insurer": "demo"}).text)
+        assert demo_cards["open"]["data-value"] == "5"
+        assert demo_cards["attention"]["data-total-insurers"] == "1"
 
-        bradesco_values, bradesco_labels = summary_cards(
-            client.get("/", params={"insurer": "bradesco"}).text
-        )
-        assert bradesco_values[0] == 0
-        assert "de 1" in bradesco_labels[3]
+        bradesco_cards = summary_cards(client.get("/", params={"insurer": "bradesco"}).text)
+        assert bradesco_cards["open"]["data-value"] == "0"
+        assert bradesco_cards["attention"]["data-total-insurers"] == "1"
 
-        proposal_values, _ = summary_cards(client.get("/", params={"kind": "PROPOSTA"}).text)
-        assert proposal_values[0] == 0
+        proposal_cards = summary_cards(client.get("/", params={"kind": "PROPOSTA"}).text)
+        assert proposal_cards["open"]["data-value"] == "0"
 
-        search_values, _ = summary_cards(client.get("/", params={"q": "Seguradora Demo"}).text)
-        assert search_values[0] == 5
+        search_cards = summary_cards(client.get("/", params={"q": "Seguradora Demo"}).text)
+        assert search_cards["open"]["data-value"] == "5"
 
         closed_page = client.get("/", params={"status": "REGULARIZADA"})
-        closed_values, _ = summary_cards(closed_page.text)
+        closed_cards = summary_cards(closed_page.text)
         closed_soup = BeautifulSoup(closed_page.text, "html.parser")
-        assert closed_values[0] == 5
+        assert closed_cards["open"]["data-value"] == "5"
         assert not closed_soup.select("tr[id^='pendency-']")
-        assert "Pendências abertas" in closed_page.text

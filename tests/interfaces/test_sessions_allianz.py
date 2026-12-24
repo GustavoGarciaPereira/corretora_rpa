@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from corretor.interfaces.web.app import create_app
@@ -20,18 +21,23 @@ def test_sessions_mostra_renovacao_manual_da_allianz(settings) -> None:
             store.create_insurer("allianz", "Allianz Seguros", "allianz")
         response = client.get("/sessions")
         assert response.status_code == 200
-        assert "Allianz Seguros" in response.text
-        assert "Renovar manualmente" in response.text
-        assert "tools/discover_portal.py" in response.text
-        assert "Gestão → Financeiro → Gestão de Parcelas" in response.text
+        soup = BeautifulSoup(response.text, "html.parser")
+        card = soup.select_one("[data-session-card='allianz']")
+        assert card is not None
+        assert soup.select_one("form[hx-post='/sessions/allianz/renew']") is not None
+        assert soup.select_one("details.advanced code") is not None
 
         status = client.get("/sessions/allianz/renew/status")
         assert status.status_code == 200
-        assert 'id="renewal-status"' in status.text
+        status_soup = BeautifulSoup(status.text, "html.parser")
+        assert status_soup.select_one("#renewal-status[data-renewal-status='idle']") is not None
 
         watch = client.get("/renewal/allianz/status")
         assert watch.status_code == 200
-        assert "renewal-watch-allianz" in watch.text
+        watch_soup = BeautifulSoup(watch.text, "html.parser")
+        assert (
+            watch_soup.select_one("#renewal-watch-allianz[data-renewal-status='idle']") is not None
+        )
 
 
 def test_forcar_expiracao_da_allianz_usa_caminho_temporario(settings) -> None:

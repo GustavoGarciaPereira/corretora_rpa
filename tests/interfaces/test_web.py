@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from corretor.application.dto import CollectionOutcome, PendencyFilters
-from corretor.domain.enums import RunStatus, WorkflowStatus
+from corretor.domain.enums import InsurerState, RunStatus, WorkflowStatus
 from corretor.domain.errors import CollectionInProgressError, NotFoundError
 from corretor.interfaces.web.app import create_app
+
+
+def _soup(text: str) -> BeautifulSoup:
+    return BeautifulSoup(text, "html.parser")
 
 
 def _post(client, url, **kwargs):
@@ -25,27 +30,29 @@ def test_painel_coleta_e_workflow(settings) -> None:
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Parcelas pendentes" in home.text
-        assert "Seguradora Demo" in home.text
+        home_soup = _soup(home.text)
+        assert home_soup.select_one("#dashboard-content") is not None
+        assert home_soup.select_one(".pill[data-insurer-slug='demo']") is not None
 
         partial = client.get("/dashboard?status=ABERTAS")
         assert partial.status_code == 200
-        assert "Pendências" in partial.text
+        assert _soup(partial.text).select_one("[data-testid='pendencies-panel']") is not None
 
         plugins = client.get("/plugins")
         assert plugins.status_code == 200
-        assert "Seguradora Demo" in plugins.text
-        assert "Bradesco Seguros" in plugins.text
+        plugins_soup = _soup(plugins.text)
+        assert plugins_soup.select_one("[data-plugin-card='demo']") is not None
+        assert plugins_soup.select_one("[data-plugin-card='bradesco']") is not None
 
         runs = client.get("/runs")
         assert runs.status_code == 200
-        assert "Coletas" in runs.text
+        assert _soup(runs.text).select_one("#runs-content") is not None
 
         sessions = client.get("/sessions")
         assert sessions.status_code == 200
-        assert "Conexões" in sessions.text
-        assert "Seguradora Demo" in sessions.text
-        assert "Renovar manualmente" in sessions.text
+        sessions_soup = _soup(sessions.text)
+        assert sessions_soup.select_one("[data-session-card='bradesco']") is not None
+        assert sessions_soup.select_one("form[hx-post='/sessions/bradesco/renew']") is not None
 
         health = client.get("/healthz")
         assert health.status_code == 200
@@ -57,7 +64,8 @@ def test_painel_coleta_e_workflow(settings) -> None:
 
         collect = _post(client, "/collect")
         assert collect.status_code == 200
-        assert "Coleta concluída" in collect.text
+        collect_soup = _soup(collect.text)
+        assert collect_soup.select_one(".flash[data-flash]") is not None
 
         container = app.state.container
         with container.session() as store:
@@ -92,7 +100,7 @@ def test_painel_coleta_e_workflow(settings) -> None:
 
         detail_page = client.get(f"/pendencies/{pendency_id}?saved=1")
         assert detail_page.status_code == 200
-        assert "Cliente avisado" in detail_page.text
+        assert _soup(detail_page.text).select_one("[data-notice='saved']") is not None
 
         csv_response = client.get("/export.csv")
         assert csv_response.status_code == 200
@@ -101,8 +109,11 @@ def test_painel_coleta_e_workflow(settings) -> None:
 
         planilha = client.get("/planilha")
         assert planilha.status_code == 200
-        assert "Controle de parcelas pendentes" in planilha.text
-        assert "PENDENTE" in planilha.text
+        planilha_soup = _soup(planilha.text)
+        assert planilha_soup.select_one("[data-testid='planilha-panel']") is not None
+        assert (
+            planilha_soup.select_one(".planilha-table tbody .badge.planilha-pendente") is not None
+        )
 
         planilha_csv = client.get("/export-planilha.csv")
         assert planilha_csv.status_code == 200
@@ -129,8 +140,10 @@ def test_renovacao_mostra_status_de_espera(settings, monkeypatch) -> None:
         )
         response = _post(client, "/sessions/bradesco/renew")
         assert response.status_code == 200
-        assert "Renovação em andamento" in response.text
-        assert "Aguardando login" in response.text
+        renewal_soup = _soup(response.text)
+        renewal = renewal_soup.select_one("#renewal-status")
+        assert renewal is not None
+        assert renewal["data-renewal-status"] == "running"
 
 
 def test_forcar_expiracao_remove_sessao_salva(settings) -> None:
@@ -150,9 +163,12 @@ def test_forcar_expiracao_remove_sessao_salva(settings) -> None:
 
         page = client.get("/sessions?expired=1")
         assert page.status_code == 200
-        assert "Conexão forçada a expirar" in page.text
-        assert "não encontrada" in page.text
-        assert "expirada" in page.text
+        page_soup = _soup(page.text)
+        assert page_soup.select_one("[data-notice='expired']") is not None
+        bradesco = page_soup.select_one("[data-session-card='bradesco']")
+        assert bradesco is not None
+        assert bradesco["data-state-exists"] == "false"
+        assert page_soup.select_one("#renewal-status[data-renewal-status='idle']") is not None
 
 
 def test_modal_de_sessao_expirada(settings, monkeypatch) -> None:
@@ -174,7 +190,8 @@ def test_modal_de_sessao_expirada(settings, monkeypatch) -> None:
         )
         response = _post(client, "/collect")
         assert response.status_code == 200
-        assert "A conexão com Bradesco Seguros precisa ser renovada." in response.text
+        response_soup = _soup(response.text)
+        assert response_soup.select_one(".flash[data-flash='warning']") is not None
         assert "modal-overlay" not in response.text
         assert "sessão do Bradesco expirada" not in response.text
 
@@ -200,16 +217,19 @@ def test_painel_exibe_erro_completo_e_persistente(settings, monkeypatch) -> None
 
         collected = _post(client, "/collect")
         assert collected.status_code == 200
-        assert "Atualizações pendentes" in collected.text
-        assert "Não atualizada" in collected.text
+        collected_soup = _soup(collected.text)
+        error_panel = collected_soup.select_one("[data-testid='error-panel'][data-error-count='1']")
+        assert error_panel is not None
+        assert error_panel.select_one(f"[data-state='{InsurerState.FAILED.value}']") is not None
         assert long_error not in collected.text
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Atualizações pendentes" in home.text
-        assert "Não atualizada" in home.text
+        home_soup = _soup(home.text)
+        assert home_soup.select_one("[data-testid='error-panel']") is not None
+        assert home_soup.select_one(f"[data-state='{InsurerState.FAILED.value}']") is not None
         assert long_error not in home.text
-        assert 'href="/runs"' in home.text
+        assert home_soup.select_one("a[href='/runs']") is not None
 
         runs = client.get("/runs")
         assert runs.status_code == 200
@@ -240,12 +260,15 @@ def test_card_e_painel_compartilham_o_mesmo_estado(settings, monkeypatch) -> Non
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Seguradoras com pendência · de 2" in home.text
-        assert home.text.count('class="error-item"') == 2
-        assert "1 com pendência" in home.text
-        assert "1 sem atualização" in home.text
-        assert "Seguradora Sem Coleta" in home.text
-        assert "Coletar agora" in home.text
+        home_soup = _soup(home.text)
+        attention_card = home_soup.select_one("[data-card='attention']")
+        assert attention_card is not None
+        assert attention_card["data-total-insurers"] == "2"
+        assert attention_card["data-value"] == "2"
+        assert attention_card["data-failed"] == "1"
+        assert attention_card["data-never"] == "1"
+        assert len(home_soup.select("article.error-item")) == 2
+        assert home_soup.select_one(".pill[data-insurer-slug='sem-coleta']") is not None
 
 
 def test_filtro_padrao_mostra_abertas_e_permite_historico(settings) -> None:
@@ -259,17 +282,22 @@ def test_filtro_padrao_mostra_abertas_e_permite_historico(settings) -> None:
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "4 registros" in home.text
-        assert 'href="/?insurer=demo"' in home.text
-        assert "Limpar filtros" not in home.text
+        home_soup = _soup(home.text)
+        panel = home_soup.select_one("[data-testid='pendencies-panel']")
+        assert panel is not None and panel["data-count"] == "4"
+        assert home_soup.select_one("a[href='/?insurer=demo']") is not None
+        assert home_soup.select_one("a[data-action='clear-filters']") is None
 
         closed = client.get("/?status=REGULARIZADA")
         assert closed.status_code == 200
-        assert "1 registro" in closed.text
-        assert "Limpar filtros" in closed.text
+        closed_soup = _soup(closed.text)
+        closed_panel = closed_soup.select_one("[data-testid='pendencies-panel']")
+        assert closed_panel is not None and closed_panel["data-count"] == "1"
+        assert closed_soup.select_one("a[data-action='clear-filters']") is not None
 
         everything = client.get("/?status=")
-        assert "5 registros" in everything.text
+        everything_panel = _soup(everything.text).select_one("[data-testid='pendencies-panel']")
+        assert everything_panel is not None and everything_panel["data-count"] == "5"
 
 
 def test_filtro_htmx_atualiza_url_e_recarrega_pagina_completa(settings) -> None:
@@ -284,7 +312,7 @@ def test_filtro_htmx_atualiza_url_e_recarrega_pagina_completa(settings) -> None:
         partial = client.get("/?status=ABERTAS", headers={"HX-Request": "true"})
         assert partial.status_code == 200
         assert "<html" not in partial.text
-        assert "Pendências" in partial.text
+        assert _soup(partial.text).select_one("[data-testid='pendencies-panel']") is not None
 
 
 def test_coletar_uma_seguradora(settings) -> None:
@@ -294,7 +322,7 @@ def test_coletar_uma_seguradora(settings) -> None:
 
         response = _post(client, "/collect/demo")
         assert response.status_code == 200
-        assert "Coleta concluída: Seguradora Demo." in response.text
+        assert _soup(response.text).select_one(".flash[data-flash='success']") is not None
 
         missing = _post(client, "/collect/inexistente")
         assert missing.status_code == 404
@@ -305,10 +333,11 @@ def test_pagina_seguradoras_permite_coleta_manual(settings) -> None:
     with TestClient(app) as client:
         page = client.get("/plugins")
         assert page.status_code == 200
-        assert 'action="/plugins/bradesco/collect"' in page.text
-        assert 'action="/plugins/demo/collect"' in page.text
-        assert "Coletar agora" in page.text
-        assert "Disponível" in page.text
+        page_soup = _soup(page.text)
+        assert page_soup.select_one("form[action='/plugins/bradesco/collect']") is not None
+        assert page_soup.select_one("form[action='/plugins/demo/collect']") is not None
+        assert page_soup.select_one("[data-plugin-card='bradesco'][data-plugin-status]") is not None
+        assert page_soup.select_one("[data-plugin-card='demo']") is not None
 
 
 def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
@@ -331,7 +360,7 @@ def test_coleta_manual_pela_pagina_seguradoras(settings, monkeypatch) -> None:
         assert response.status_code == 303
         assert response.headers["location"].startswith("/plugins?")
         page = client.get(response.headers["location"])
-        assert "Bradesco Seguros: Sucesso" in page.text
+        assert _soup(page.text).select_one(".flash[data-flash='success']") is not None
 
 
 def test_coleta_manual_de_plugin_nao_bloqueia_por_renovacao(settings, monkeypatch) -> None:
@@ -362,8 +391,11 @@ def test_coleta_manual_de_plugin_nao_bloqueia_por_renovacao(settings, monkeypatc
         assert response.status_code == 303
         assert calls == {"auto_renew": True, "wait_for_renewal": False, "origin": "web"}
         page = client.get(response.headers["location"])
-        assert "Reconectando em segundo plano" in page.text
-        assert 'hx-get="/renewal/bradesco/status?mode=plugins"' in page.text
+        page_soup = _soup(page.text)
+        watch = page_soup.select_one("#renewal-watch-bradesco")
+        assert watch is not None
+        assert watch["data-renewal-status"] == "running"
+        assert watch.get("hx-get") == "/renewal/bradesco/status?mode=plugins"
 
 
 def test_coleta_manual_de_plugin_em_andamento_mostra_aviso(settings, monkeypatch) -> None:
@@ -379,7 +411,7 @@ def test_coleta_manual_de_plugin_em_andamento_mostra_aviso(settings, monkeypatch
 
         assert response.status_code == 303
         page = client.get(response.headers["location"])
-        assert "Já existe uma coleta em andamento para demo" in page.text
+        assert _soup(page.text).select_one(".flash[data-flash='warning']") is not None
 
 
 def test_coleta_de_uma_seguradora_em_andamento_mostra_aviso(settings, monkeypatch) -> None:
@@ -394,7 +426,7 @@ def test_coleta_de_uma_seguradora_em_andamento_mostra_aviso(settings, monkeypatc
         response = _post(client, "/collect/demo")
 
         assert response.status_code == 200
-        assert "Já existe uma coleta em andamento para demo" in response.text
+        assert _soup(response.text).select_one(".flash[data-flash='warning']") is not None
 
 
 def test_coleta_manual_de_plugin_inexistente_retorna_404(settings, monkeypatch) -> None:
@@ -414,8 +446,10 @@ def test_painel_sem_plugin_ready_orienta_seguradoras(settings) -> None:
     with TestClient(app) as client:
         response = _post(client, "/collect")
         assert response.status_code == 200
-        assert "Nenhuma seguradora pronta para coletar" in response.text
-        assert "Seguradoras" in response.text
+        response_soup = _soup(response.text)
+        flash = response_soup.select_one(".flash[data-flash='warning']")
+        assert flash is not None
+        assert "Seguradoras" in flash.get_text()
 
 
 def test_health_distingue_partial_de_failed(settings, monkeypatch) -> None:
@@ -469,7 +503,8 @@ def test_collect_mostra_coleta_parcial(settings, monkeypatch) -> None:
         response = _post(client, "/collect")
 
         assert response.status_code == 200
-        assert "1 coleta parcial" in response.text
+        response_soup = _soup(response.text)
+        assert response_soup.select_one(".flash[data-flash='warning']") is not None
 
 
 def test_collect_de_uma_seguradora_mostra_parcial(settings, monkeypatch) -> None:
@@ -490,7 +525,8 @@ def test_collect_de_uma_seguradora_mostra_parcial(settings, monkeypatch) -> None
         response = _post(client, "/collect/bradesco")
 
         assert response.status_code == 200
-        assert "Coleta parcial: Bradesco Seguros" in response.text
+        response_soup = _soup(response.text)
+        assert response_soup.select_one(".flash[data-flash='warning']") is not None
 
 
 def test_collect_nao_bloqueia_e_mostra_renovacao(settings, monkeypatch) -> None:
@@ -516,8 +552,11 @@ def test_collect_nao_bloqueia_e_mostra_renovacao(settings, monkeypatch) -> None:
 
         assert response.status_code == 200
         assert calls == {"auto_renew": True, "wait_for_renewal": False, "origin": "web"}
-        assert "Reconectando" in response.text
-        assert 'hx-get="/renewal/bradesco/status"' in response.text
+        response_soup = _soup(response.text)
+        watch = response_soup.select_one("#renewal-watch-bradesco")
+        assert watch is not None
+        assert watch["data-renewal-status"] == "running"
+        assert watch.get("hx-get") == "/renewal/bradesco/status"
         assert "modal-overlay" not in response.text
 
 
@@ -535,8 +574,11 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         running = client.get("/renewal/bradesco/status")
         assert running.status_code == 200
-        assert "Reconectando" in running.text
-        assert 'hx-trigger="every 2s"' in running.text
+        running_soup = _soup(running.text)
+        running_watch = running_soup.select_one("#renewal-watch-bradesco")
+        assert running_watch is not None
+        assert running_watch["data-renewal-status"] == "running"
+        assert running_watch.get("hx-trigger") == "every 2s"
 
         monkeypatch.setattr(
             container.renewal,
@@ -545,9 +587,11 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         success = client.get("/renewal/bradesco/status")
         assert success.status_code == 200
-        assert "Conexão restabelecida" in success.text
-        assert 'hx-post="/collect/bradesco?auto_renew=false"' in success.text
-        assert 'hx-trigger="load"' in success.text
+        success_watch = _soup(success.text).select_one("#renewal-watch-bradesco")
+        assert success_watch is not None
+        assert success_watch["data-renewal-status"] == "success"
+        assert success_watch.get("hx-post") == "/collect/bradesco?auto_renew=false"
+        assert success_watch.get("hx-trigger") == "load"
 
         monkeypatch.setattr(
             container.renewal,
@@ -556,8 +600,10 @@ def test_watcher_de_renovacao_consulta_e_dispara_coleta(settings, monkeypatch) -
         )
         failed = client.get("/renewal/bradesco/status")
         assert failed.status_code == 200
-        assert "Não foi possível restabelecer" in failed.text
-        assert "Reconectar manualmente" in failed.text
+        failed_watch = _soup(failed.text).select_one("#renewal-watch-bradesco")
+        assert failed_watch is not None
+        assert failed_watch["data-renewal-status"] == "error"
+        assert failed_watch.select_one("a[href='/sessions']") is not None
 
         assert client.get("/renewal/outro/status").status_code == 404
 
@@ -602,7 +648,7 @@ def test_retry_da_renovacao_nao_dispara_nova_renovacao(settings, monkeypatch) ->
 
         assert response.status_code == 200
         assert calls == {"auto_renew": False, "wait_for_renewal": False, "origin": "web"}
-        assert "Coleta concluída: Bradesco Seguros." in response.text
+        assert _soup(response.text).select_one(".flash[data-flash='success']") is not None
 
 
 def test_favicon_e_log_de_duracao(settings, caplog) -> None:
@@ -672,8 +718,10 @@ def test_filtro_precisa_de_acao_inclui_abertas_e_vencidas(settings) -> None:
         vencidas = client.get("/?status=VENCIDAS")
         assert f'id="pendency-{target.id}"' in vencidas.text
 
-        summary = client.get("/").text
-        assert "Vencidas e atrasadas" in summary
+        summary_soup = _soup(client.get("/").text)
+        overdue_card = summary_soup.select_one("[data-card='overdue']")
+        assert overdue_card is not None
+        assert overdue_card["data-value"] == "5"
 
 
 def test_health_expoe_scheduler_fila_e_plugins(settings) -> None:
@@ -709,13 +757,16 @@ def test_dashboard_avisa_vencidas_quando_fila_aberta_esta_vazia(settings) -> Non
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "precisam de ação" in home.text
-        assert "Ver em Precisa de ação" in home.text
-        assert "status=ACAO" in home.text
+        home_soup = _soup(home.text)
+        overdue_cta = home_soup.select_one("[data-notice='overdue-cta']")
+        assert overdue_cta is not None
+        cta_link = overdue_cta.select_one("a")
+        assert cta_link is not None
+        assert "status=ACAO" in cta_link["href"]
 
         action = client.get("/", params={"status": "ACAO"})
         assert action.status_code == 200
-        assert "Ver em Precisa de ação" not in action.text
+        assert _soup(action.text).select_one("[data-notice='overdue-cta']") is None
 
 
 def test_plugins_mostra_estado_da_coleta_automatica(settings) -> None:
@@ -724,10 +775,8 @@ def test_plugins_mostra_estado_da_coleta_automatica(settings) -> None:
         response = client.get("/plugins")
 
         assert response.status_code == 200
-        assert "Coleta automática" in response.text
-        assert "Desligada" in response.text
-        assert "Agenda configurada" in response.text
-        assert (
-            "Prontas para coleta automática: Allianz Seguros, Bradesco Seguros, Seguradora Demo"
-            in response.text
-        )
+        soup = _soup(response.text)
+        auto = soup.select_one("#auto-collection")
+        assert auto is not None
+        assert auto["data-scheduler"] == "disabled"
+        assert auto["data-ready"] == "Allianz Seguros,Bradesco Seguros,Seguradora Demo"

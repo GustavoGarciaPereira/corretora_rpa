@@ -1,6 +1,6 @@
 <div id="planilha-filter-actions" class="filter-actions"{% if oob_filter_actions %} hx-swap-oob="true"{% endif %}>
-  <a class="btn" href="{{ export_planilha_url }}">Exportar planilha</a>
+  <a class="btn" href="{{ export_planilha_url }}" data-action="export-planilha">Exportar planilha</a>
   {% if is_filtered %}
-  <a class="btn" href="/planilha">Limpar filtros</a>
+  <a class="btn" href="/planilha" data-action="clear-filters">Limpar filtros</a>
   {% endif %}
 </div>

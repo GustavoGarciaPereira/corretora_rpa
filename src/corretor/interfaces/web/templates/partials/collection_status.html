@@ -2,6 +2,8 @@
 {% set collection_mode = mode|default('dashboard') %}
 <div id="collection-status"
      data-job-id="{{ job.id }}"
+     data-status="{{ job.status.value }}"
+     data-has-failures="{{ 'true' if job.has_failures else 'false' }}"
      class="collection-status {{ job.status.css_class }}"
      {% if job.running %}
      hx-get="/collection/status/{{ job.id }}{{ '?mode=plugins' if collection_mode == 'plugins' else '' }}"
@@ -39,7 +41,9 @@
   {% if job.outcomes %}
   <div class="outcome-list">
     {% for outcome in job.outcomes %}
-    <span class="badge {{ outcome.status.css_class }}">
+    <span class="badge {{ outcome.status.css_class }}"
+          data-outcome-insurer="{{ outcome.insurer_slug }}"
+          data-outcome-status="{{ outcome.status.value }}">
       {{ outcome.insurer_name }} · {{ outcome.status.label }}
     </span>
     {% endfor %}

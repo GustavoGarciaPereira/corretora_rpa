@@ -30,13 +30,14 @@ def test_filtro_por_produtor_no_painel_resumo_e_exportacao(settings) -> None:
         option_values = {option.get("value") for option in producer_select.select("option")}
         assert {"", "Beto", "Cássia"} <= option_values
 
-        total_card = soup.select_one(".cards .card .value")
-        assert total_card is not None and total_card.get_text(strip=True) == "3"
+        total_card = soup.select_one(".cards .card[data-card='open']")
+        assert total_card is not None
+        assert total_card["data-value"] == "3"
 
-        export_link = soup.select_one("#filter-actions a")
+        export_link = soup.select_one("#filter-actions a[data-action='export-csv']")
         assert export_link is not None
         assert "producer=Beto" in export_link["href"]
-        assert "Limpar filtros" in soup.select_one("#filter-actions").get_text()
+        assert soup.select_one("#filter-actions a[data-action='clear-filters']") is not None
 
         csv_response = client.get("/export.csv", params={"producer": "Beto"})
         assert csv_response.status_code == 200
@@ -52,7 +53,10 @@ def test_filtro_por_produtor_no_painel_resumo_e_exportacao(settings) -> None:
         assert partial.status_code == 200
         partial_soup = BeautifulSoup(partial.text, "html.parser")
         assert len(partial_soup.select("tr[id^='pendency-']")) == 2
-        assert "producer=C%C3%A1ssia" in partial_soup.select_one("#filter-actions a")["href"]
+        assert (
+            "producer=C%C3%A1ssia"
+            in partial_soup.select_one("#filter-actions a[data-action='export-csv']")["href"]
+        )
 
 
 def test_filtro_por_produtor_na_planilha_e_exports(settings) -> None:

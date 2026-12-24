@@ -13,7 +13,10 @@
   </div>
 </div>
 
-<section class="panel {% if alerts %}error-panel{% endif %}" aria-labelledby="digest-status-title">
+<section class="panel {% if alerts %}error-panel{% endif %}"
+         data-digest-state="{{ 'alerts' if alerts else 'ok' }}"
+         data-alert-count="{{ alerts|length }}"
+         aria-labelledby="digest-status-title">
   <div class="panel-header">
     <strong id="digest-status-title">Situação</strong>
     {% if alerts %}
@@ -51,7 +54,7 @@
   {% if alerts %}
   <div class="error-list">
     {% for alert in alerts %}
-    <article class="error-item">
+    <article class="error-item" data-alert-slug="{{ alert.slug }}" data-alert-state="{{ alert.state.value }}">
       <div class="error-head">
         <strong>{{ alert.name }}</strong>
         <span class="badge {{ alert.state.css_class }}">{{ alert.state.label }}</span>
@@ -106,7 +109,7 @@
       <tbody>
         {% for row in rows %}
         {% set item = row.health %}
-        <tr>
+        <tr data-insurer-slug="{{ item.slug }}" data-state="{{ item.state.value }}">
           <td data-label="Seguradora"><div class="cell-value"><strong>{{ item.name }}</strong></div></td>
           <td data-label="Situação"><div class="cell-value"><span class="badge {{ item.state.css_class }}">{{ item.state.label }}</span></div></td>
           <td data-label="Pendências abertas"><div class="cell-value">{{ row.open_count }}</div></td>

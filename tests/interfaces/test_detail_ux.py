@@ -33,17 +33,16 @@ def test_detalhe_mostra_campos_preenchidos_e_agrupa_vazios_e_tecnicos(settings) 
         soup = BeautifulSoup(response.text, "html.parser")
         main_list = soup.select_one(".detail-grid .panel .panel-body > .detail-list")
         assert main_list is not None
-        assert "Tipo" in main_list.get_text()
-        assert "ID externo" not in main_list.get_text()
+        assert main_list.select_one("[data-field='kind']") is not None
+        assert main_list.select_one("[data-field='external_id']") is None
 
         empty_fields = soup.select_one("details.empty-fields")
         assert empty_fields is not None
-        assert "Ver campos vazios" in empty_fields.get_text()
-        assert "Forma de pagamento" in empty_fields.get_text()
+        assert empty_fields.select_one("[data-field='payment_method']") is not None
 
         technical = soup.select_one("details.technical-details")
         assert technical is not None
-        assert "ID externo" in technical.get_text()
+        assert technical.select_one("[data-field='external_id']") is not None
 
         assert soup.select_one("#status-help") is not None
         assert soup.select_one("#change_reason") is not None
@@ -70,8 +69,9 @@ def test_descartar_exige_motivo_e_registra_no_historico(settings) -> None:
             },
         )
         assert without_reason.status_code == 400
-        assert "motivo obrigatório para descartar a pendência" in without_reason.text
-        assert 'value="Ligar depois"' in without_reason.text
+        error_soup = BeautifulSoup(without_reason.text, "html.parser")
+        assert error_soup.select_one(".flash[data-form-error]") is not None
+        assert error_soup.select_one("#action")["value"] == "Ligar depois"
         with container.session() as store:
             detail = store.get_pendency_detail(target.id, container.clock.today())
             assert detail is not None
@@ -96,7 +96,13 @@ def test_descartar_exige_motivo_e_registra_no_historico(settings) -> None:
 
         page = client.get(f"/pendencies/{target.id}?saved=1")
         assert page.status_code == 200
-        assert "Cliente sem interesse na renovação" in page.text
-        assert "por Operador local" in page.text
-        assert "Status:" in page.text
-        assert "DETECTADA → DESCARTADA" in page.text
+        page_soup = BeautifulSoup(page.text, "html.parser")
+        assert page_soup.select_one("[data-event-note]").get_text(strip=True) == (
+            "Cliente sem interesse na renovação"
+        )
+        assert page_soup.select_one("[data-actor='Operador local']") is not None
+        status_event = page_soup.select_one(
+            "[data-from-status='DETECTADA'][data-to-status='DESCARTADA']"
+        )
+        assert status_event is not None
+        assert status_event.select_one("[data-change-field='workflow_status']") is not None

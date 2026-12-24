@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 from dataclasses import replace
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from corretor.application.dto import CollectionOutcome
@@ -45,7 +46,10 @@ def test_collect_em_background_retorna_status_e_atualiza_painel(settings, monkey
 
         response = _post(client, "/collect")
         assert response.status_code == 200
-        assert "Atualizando dados" in response.text or "Aguardando na fila" in response.text
+        initial_soup = BeautifulSoup(response.text, "html.parser")
+        initial_status = initial_soup.select_one("#collection-status")
+        assert initial_status is not None
+        assert initial_status["data-status"] in {"QUEUED", "RUNNING"}
 
         job = container.jobs.latest()
         assert job is not None
@@ -65,17 +69,25 @@ def test_collect_em_background_retorna_status_e_atualiza_painel(settings, monkey
         status = client.get(f"/collection/status/{job.id}")
         assert status.status_code == 200
         assert status.headers["HX-Trigger"] == "collection-finished"
-        assert "Atualização concluída" in status.text
-        assert "Seguradora Demo · Sucesso" in status.text
+        status_soup = BeautifulSoup(status.text, "html.parser")
+        status_box = status_soup.select_one("#collection-status")
+        assert status_box is not None
+        assert status_box["data-status"] == "SUCCESS"
+        assert (
+            status_soup.select_one("[data-outcome-insurer='demo'][data-outcome-status='SUCCESS']")
+            is not None
+        )
 
         partial = client.get("/dashboard")
         assert partial.status_code == 200
-        assert "Seguradora Demo" in partial.text
-        assert "Atualizando dados" not in partial.text
+        partial_soup = BeautifulSoup(partial.text, "html.parser")
+        assert partial_soup.select_one("#collection-status[data-status='RUNNING']") is None
+        assert partial_soup.select_one("[data-testid='pendencies-panel']") is not None
 
         home = client.get("/")
         assert home.status_code == 200
-        assert "Parcelas pendentes" in home.text
+        home_soup = BeautifulSoup(home.text, "html.parser")
+        assert home_soup.select_one("#dashboard-content") is not None
 
 
 def test_collect_one_em_background(settings, monkeypatch) -> None:
@@ -99,11 +111,10 @@ def test_collect_one_em_background(settings, monkeypatch) -> None:
 
         response = _post(client, "/collect/demo?auto_renew=false")
         assert response.status_code == 200
-        assert (
-            "Atualizando dados" in response.text
-            or "Aguardando na fila" in response.text
-            or "Atualização concluída" in response.text
-        )
+        response_soup = BeautifulSoup(response.text, "html.parser")
+        status_box = response_soup.select_one("#collection-status")
+        assert status_box is not None
+        assert status_box["data-status"] in {"QUEUED", "RUNNING", "SUCCESS"}
 
         job = container.jobs.latest()
         assert job is not None
@@ -129,8 +140,10 @@ def test_polling_de_job_perdido_encerra_sem_loop(settings) -> None:
             headers={"HX-Request": "true"},
         )
         assert response.status_code == 200
-        assert "Atualização não encontrada" in response.text
-        assert "Recarregar painel" in response.text
+        missing_soup = BeautifulSoup(response.text, "html.parser")
+        missing = missing_soup.select_one("#collection-status")
+        assert missing is not None
+        assert missing["data-status"] == "missing"
         assert "hx-get" not in response.text
         assert "hx-trigger" not in response.text
 
@@ -166,8 +179,14 @@ def test_coleta_de_plugin_em_background(settings, monkeypatch) -> None:
 
         page = client.get(location)
         assert page.status_code == 200
-        assert "Atualização concluída" in page.text
-        assert "Seguradora Demo · Sucesso" in page.text
+        page_soup = BeautifulSoup(page.text, "html.parser")
+        page_status = page_soup.select_one("#collection-status")
+        assert page_status is not None
+        assert page_status["data-status"] == "SUCCESS"
+        assert (
+            page_soup.select_one("[data-outcome-insurer='demo'][data-outcome-status='SUCCESS']")
+            is not None
+        )
 
         status = client.get(f"/collection/status/{job.id}?mode=plugins")
         assert status.status_code == 200

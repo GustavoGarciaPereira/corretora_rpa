@@ -74,7 +74,7 @@
           <td data-label="Maior atraso"><div class="cell-value">{{ row.worst_overdue_days }}d</div></td>
         </tr>
         {% else %}
-        <tr class="empty-row">
+        <tr class="empty-row" data-empty="{% if is_filtered %}filtered{% else %}none{% endif %}">
           <td colspan="6" class="empty">
             {% if is_filtered %}Nenhum resultado para estes filtros. <a href="/relatorios">Limpar filtros</a>.{% else %}Nenhuma pendência na fila de ação.{% endif %}
           </td>
@@ -114,7 +114,7 @@
           <td data-label="Maior atraso"><div class="cell-value">{{ row.worst_overdue_days }}d</div></td>
         </tr>
         {% else %}
-        <tr class="empty-row">
+        <tr class="empty-row" data-empty="{% if is_filtered %}filtered{% else %}none{% endif %}">
           <td colspan="6" class="empty">
             {% if is_filtered %}Nenhum resultado para estes filtros. <a href="/relatorios">Limpar filtros</a>.{% else %}Nenhuma pendência na fila de ação.{% endif %}
           </td>

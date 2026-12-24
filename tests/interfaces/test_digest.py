@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
-from corretor.domain.enums import RunStatus
+from corretor.domain.enums import InsurerState, RunStatus
 from corretor.interfaces.web.app import create_app
 
 
@@ -30,11 +31,10 @@ def test_digest_html_mostra_status_e_seguradoras(settings) -> None:
         response = client.get("/digest")
 
         assert response.status_code == 200
-        assert "Resumo operacional" in response.text
-        assert "Operação em dia" in response.text
-        assert "Nenhum alerta operacional" in response.text
-        assert "Seguradora Demo" in response.text
-        assert "Baixar resumo .txt" in response.text
+        soup = BeautifulSoup(response.text, "html.parser")
+        assert soup.select_one("[data-digest-state='ok'][data-alert-count='0']") is not None
+        assert soup.select_one("[data-insurer-slug='demo'][data-state='OK']") is not None
+        assert soup.select_one('a[href="/digest.txt"]') is not None
         assert response.headers["cache-control"] == "no-store"
 
 
@@ -59,11 +59,13 @@ def test_digest_alerta_quando_seguradora_falha(settings) -> None:
         response = client.get("/digest")
 
         assert response.status_code == 200
-        assert "Atenção necessária" in response.text
-        assert "Seguradora Demo" in response.text
-        assert "Não atualizada" in response.text
+        soup = BeautifulSoup(response.text, "html.parser")
+        demo_alert = soup.select_one(
+            f"[data-alert-slug='demo'][data-alert-state='{InsurerState.FAILED.value}']"
+        )
+        assert demo_alert is not None
+        assert soup.select_one("form[action='/collect/demo']") is not None
         assert "portal indisponível" in response.text
-        assert "Tentar novamente" in response.text
 
 
 def test_digest_txt_retorna_resumo_texto_puro(settings) -> None:

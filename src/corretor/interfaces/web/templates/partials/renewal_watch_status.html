@@ -1,6 +1,7 @@
 {% set status = renewal.status %}
 {% set renewal_url = "/renewal/" ~ slug ~ "/status" ~ ("?mode=plugins" if mode == "plugins" else "") %}
 <div id="renewal-watch-{{ slug }}" class="renewal-watch" aria-live="polite"
+     data-renewal-status="{{ status }}"
      {% if status == 'running' %}
      hx-get="{{ renewal_url }}"
      hx-trigger="every 2s"

@@ -1,17 +1,23 @@
 <div class="cards">
-  <div class="card">
+  <div class="card" data-card="open" data-value="{{ summary.total_open }}">
     <div class="value">{{ summary.total_open }}</div>
     <div class="label">Pendências abertas</div>
   </div>
-  <div class="card">
+  <div class="card" data-card="due-soon" data-value="{{ summary.due_soon }}">
     <div class="value">{{ summary.due_soon }}</div>
     <div class="label">Vencendo em 7 dias</div>
   </div>
-  <div class="card {% if summary.overdue %}danger{% endif %}">
+  <div class="card {% if summary.overdue %}danger{% endif %}" data-card="overdue" data-value="{{ summary.overdue }}">
     <div class="value">{{ summary.overdue }}</div>
     <div class="label">Vencidas</div>
   </div>
-  <div class="card {% if attention_insurers %}danger{% endif %}">
+  <div class="card {% if attention_insurers %}danger{% endif %}"
+       data-card="attention"
+       data-value="{{ attention_insurers }}"
+       data-total-insurers="{{ summary.total_insurers }}"
+       data-failed="{{ attention_breakdown.failed }}"
+       data-stale="{{ attention_breakdown.stale }}"
+       data-never="{{ attention_breakdown.never }}">
     <div class="value">{{ attention_insurers }}</div>
     <div class="label">
       {% if attention_insurers == 1 %}

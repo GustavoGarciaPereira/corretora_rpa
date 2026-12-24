@@ -1,4 +1,4 @@
-<section class="panel">
+<section class="panel" data-testid="planilha-panel" data-count="{{ pendencies|length }}">
   <div class="panel-header">
     <strong>Controle de parcelas pendentes</strong>
     <span class="muted">{{ pendencies|length|pluralize("registro", "registros") }}</span>
@@ -48,7 +48,7 @@
           <td class="row-actions sticky-col-right"><a href="/pendencies/{{ p.id }}">Abrir</a></td>
         </tr>
         {% else %}
-        <tr class="empty-row">
+        <tr class="empty-row" data-empty="{% if is_filtered %}filtered{% else %}none{% endif %}">
           <td colspan="15" class="empty empty-planilha">
             {% if is_filtered %}
               Nenhum resultado para estes filtros. <a href="/planilha">Limpar filtros</a>.

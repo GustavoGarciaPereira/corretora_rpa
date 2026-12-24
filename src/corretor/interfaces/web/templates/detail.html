@@ -19,10 +19,10 @@
 </div>
 
 {% if saved %}
-<div class="flash success" role="status" aria-live="polite">Alterações salvas.</div>
+<div class="flash success" data-notice="saved" role="status" aria-live="polite">Alterações salvas.</div>
 {% endif %}
 {% if form_error %}
-<div class="flash error" role="alert">{{ form_error }}</div>
+<div class="flash error" data-form-error role="alert">{{ form_error }}</div>
 {% endif %}
 
 {% set boleto_link = p.boleto_url|safe_url %}
@@ -32,50 +32,50 @@
     <div class="panel-header"><strong>Dados da parcela</strong></div>
     <div class="panel-body">
       <div class="detail-list">
-        <div><span>Tipo</span><strong>{{ p.kind.label }}</strong></div>
-        <div><span>Seguradora</span><strong>{{ p.insurer_name }}</strong></div>
-        <div><span>Apólice/Proposta</span><strong>{{ p.policy_number }}</strong></div>
-        <div><span>Ramo</span><strong>{{ p.branch }}</strong></div>
-        <div><span>Parcela</span><strong>{{ p.installment_number }}</strong></div>
-        <div><span>Vencimento</span><strong>{{ p.due_date|datebr }}</strong></div>
-        <div><span>Valor</span><strong>{% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}—{% endif %}</strong></div>
-        {% if p.producer %}<div><span>Produtor</span><strong>{{ p.producer }}</strong></div>{% endif %}
-        {% if p.payment_method %}<div><span>Forma de pagamento</span><strong>{{ p.payment_method }}</strong></div>{% endif %}
-        {% if p.adjusted_vigency %}<div><span>Vigência ajustada</span><strong>{{ p.adjusted_vigency }}</strong></div>{% endif %}
-        {% if p.insurer_status %}<div><span>Status no portal</span><strong>{{ p.insurer_status }}</strong></div>{% endif %}
-        {% if p.action_date %}<div><span>Data da ação</span><strong>{{ p.action_date|datebr }}</strong></div>{% endif %}
-        {% if p.deadline %}<div><span>Data limite</span><strong>{{ p.deadline|datebr }}</strong></div>{% endif %}
+        <div data-field="kind"><span>Tipo</span><strong>{{ p.kind.label }}</strong></div>
+        <div data-field="insurer"><span>Seguradora</span><strong>{{ p.insurer_name }}</strong></div>
+        <div data-field="policy_number"><span>Apólice/Proposta</span><strong>{{ p.policy_number }}</strong></div>
+        <div data-field="branch"><span>Ramo</span><strong>{{ p.branch }}</strong></div>
+        <div data-field="installment_number"><span>Parcela</span><strong>{{ p.installment_number }}</strong></div>
+        <div data-field="due_date"><span>Vencimento</span><strong>{{ p.due_date|datebr }}</strong></div>
+        <div data-field="amount"><span>Valor</span><strong>{% if p.amount_cents %}{{ p.amount_cents|brl }}{% else %}—{% endif %}</strong></div>
+        {% if p.producer %}<div data-field="producer"><span>Produtor</span><strong>{{ p.producer }}</strong></div>{% endif %}
+        {% if p.payment_method %}<div data-field="payment_method"><span>Forma de pagamento</span><strong>{{ p.payment_method }}</strong></div>{% endif %}
+        {% if p.adjusted_vigency %}<div data-field="adjusted_vigency"><span>Vigência ajustada</span><strong>{{ p.adjusted_vigency }}</strong></div>{% endif %}
+        {% if p.insurer_status %}<div data-field="insurer_status"><span>Status no portal</span><strong>{{ p.insurer_status }}</strong></div>{% endif %}
+        {% if p.action_date %}<div data-field="action_date"><span>Data da ação</span><strong>{{ p.action_date|datebr }}</strong></div>{% endif %}
+        {% if p.deadline %}<div data-field="deadline"><span>Data limite</span><strong>{{ p.deadline|datebr }}</strong></div>{% endif %}
         {% if has_boleto %}
-        <div><span>Boleto</span><strong>
+        <div data-field="boleto"><span>Boleto</span><strong>
           {% if boleto_link %}<a href="{{ boleto_link }}" target="_blank" rel="noopener noreferrer">abrir</a>
           {% else %}{{ p.boleto_code }}{% endif %}
         </strong></div>
         {% endif %}
         {% if p.alerts %}
-        <div class="span-2"><span>Alertas</span><strong>{{ p.alerts }}</strong></div>
+        <div class="span-2" data-field="alerts"><span>Alertas</span><strong>{{ p.alerts }}</strong></div>
         {% endif %}
       </div>
 
       {% set has_empty_fields = not p.producer or not p.payment_method or not p.adjusted_vigency or not p.insurer_status or not p.action_date or not p.deadline or not has_boleto %}
       {% if has_empty_fields %}
-      <details class="advanced empty-fields">
+      <details class="advanced empty-fields" data-testid="empty-fields">
         <summary class="small muted">Ver campos vazios</summary>
         <div class="detail-list">
-          {% if not p.producer %}<div><span>Produtor</span><strong>—</strong></div>{% endif %}
-          {% if not p.payment_method %}<div><span>Forma de pagamento</span><strong>—</strong></div>{% endif %}
-          {% if not p.adjusted_vigency %}<div><span>Vigência ajustada</span><strong>—</strong></div>{% endif %}
-          {% if not p.insurer_status %}<div><span>Status no portal</span><strong>—</strong></div>{% endif %}
-          {% if not p.action_date %}<div><span>Data da ação</span><strong>—</strong></div>{% endif %}
-          {% if not p.deadline %}<div><span>Data limite</span><strong>—</strong></div>{% endif %}
-          {% if not has_boleto %}<div><span>Boleto</span><strong>—</strong></div>{% endif %}
+          {% if not p.producer %}<div data-field="producer"><span>Produtor</span><strong>—</strong></div>{% endif %}
+          {% if not p.payment_method %}<div data-field="payment_method"><span>Forma de pagamento</span><strong>—</strong></div>{% endif %}
+          {% if not p.adjusted_vigency %}<div data-field="adjusted_vigency"><span>Vigência ajustada</span><strong>—</strong></div>{% endif %}
+          {% if not p.insurer_status %}<div data-field="insurer_status"><span>Status no portal</span><strong>—</strong></div>{% endif %}
+          {% if not p.action_date %}<div data-field="action_date"><span>Data da ação</span><strong>—</strong></div>{% endif %}
+          {% if not p.deadline %}<div data-field="deadline"><span>Data limite</span><strong>—</strong></div>{% endif %}
+          {% if not has_boleto %}<div data-field="boleto"><span>Boleto</span><strong>—</strong></div>{% endif %}
         </div>
       </details>
       {% endif %}
 
-      <details class="advanced technical-details">
+      <details class="advanced technical-details" data-testid="technical-details">
         <summary class="small muted">Detalhes técnicos</summary>
         <div class="detail-list">
-          <div><span>ID externo</span><strong>{{ p.external_id or "—" }}</strong></div>
+          <div data-field="external_id"><span>ID externo</span><strong>{{ p.external_id or "—" }}</strong></div>
         </div>
       </details>
     </div>
@@ -147,7 +147,9 @@
   <div class="panel-body">
     <ol class="timeline">
       {% for event in detail.events %}
-      <li>
+      <li data-from-status="{{ event.from_status.value if event.from_status else '' }}"
+          data-to-status="{{ event.to_status.value }}"
+          data-actor="{{ event.actor }}">
         <div class="timeline-dot"></div>
         <div>
           <div class="muted small">{{ event.created_at|datetimebr }}</div>
@@ -156,11 +158,11 @@
             <strong>{{ event.to_status.label }}</strong>
           </div>
           {% if event.actor %}<div class="muted small">por {{ event.actor }}</div>{% endif %}
-          {% if event.note %}<div class="muted">{{ event.note }}</div>{% endif %}
+          {% if event.note %}<div class="muted" data-event-note>{{ event.note }}</div>{% endif %}
           {% if event.changes %}
           <ul class="muted small">
             {% for change in event.changes %}
-            <li>
+            <li data-change-field="{{ change.field }}">
               {{ change_labels.get(change.field, change.field) }}:
               {{ change.before or "—" }} → {{ change.after or "—" }}
             </li>

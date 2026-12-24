@@ -13,15 +13,17 @@ def test_relatorios_html_exportacao_e_filtros(settings) -> None:
 
         page = client.get("/relatorios")
         assert page.status_code == 200
-        assert "Relatórios de gestão" in page.text
-        assert "Aging por atraso" in page.text
-        assert "Por seguradora" in page.text
-        assert "Por produtor" in page.text
+        soup = BeautifulSoup(page.text, "html.parser")
+        assert soup.select_one("#aging-title") is not None
+        assert soup.select_one("#insurer-report-title") is not None
+        assert soup.select_one("#producer-report-title") is not None
         assert "Seguradora Demo" in page.text
         assert "Beto" in page.text
         assert "Cássia" in page.text
-        assert "Exportar relatório CSV" in page.text
-        assert 'href="/relatorios"' in page.text
+        export_link = soup.select_one("#report-filter-actions a[data-action='export-report']")
+        assert export_link is not None
+        assert export_link["href"].startswith("/export-relatorio.csv")
+        assert soup.select_one('a[href="/relatorios"]') is not None
 
         csv_response = client.get("/export-relatorio.csv")
         assert csv_response.status_code == 200
@@ -49,8 +51,9 @@ def test_relatorios_html_exportacao_e_filtros(settings) -> None:
 
         empty = client.get("/relatorios", params={"insurer": "inexistente"})
         assert empty.status_code == 200
-        assert "Nenhum resultado para estes filtros" in empty.text
-        assert "Limpar filtros" in empty.text
+        empty_soup = BeautifulSoup(empty.text, "html.parser")
+        assert empty_soup.select_one("tr[data-empty='filtered']") is not None
+        assert empty_soup.select_one("#report-filter-actions a[data-action='clear-filters']")
 
         partial = client.get(
             "/relatorios", params={"insurer": "demo"}, headers={"HX-Request": "true"}

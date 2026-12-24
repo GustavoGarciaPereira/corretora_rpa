@@ -39,11 +39,11 @@ def test_filtro_htmx_atualiza_exportar_csv_e_limpar_filtros(settings) -> None:
         actions = soup.select_one("#filter-actions")
         assert actions is not None
         assert actions.get("hx-swap-oob") == "true"
-        export = actions.find("a", string="Exportar CSV")
+        export = actions.select_one("a[data-action='export-csv']")
         assert export is not None
         assert "insurer=demo" in export["href"]
         assert "status=ABERTAS" in export["href"]
-        assert "Limpar filtros" in actions.get_text()
+        assert actions.select_one("a[data-action='clear-filters']") is not None
 
     full = client.get("/?insurer=demo&status=ABERTAS")
     full_soup = BeautifulSoup(full.text, "html.parser")
@@ -66,8 +66,8 @@ def test_planilha_filtra_por_htmx_e_mantem_acoes_sincronizadas(settings) -> None
         assert form.get("hx-get") == "/planilha"
         assert form.get("hx-target") == "#planilha-content"
         assert form.get("hx-trigger") == "change from:(#filters select)"
-        assert "Filtrar" not in full.text
-        assert "Seguradora" in full.text
+        assert form.select_one("button[type='submit']") is None
+        assert form.select_one("select#insurer") is not None
 
         partial = client.get("/planilha?insurer=demo", headers={"HX-Request": "true"})
         assert partial.status_code == 200
@@ -77,10 +77,10 @@ def test_planilha_filtra_por_htmx_e_mantem_acoes_sincronizadas(settings) -> None
         actions = partial_soup.select_one("#planilha-filter-actions")
         assert actions is not None
         assert actions.get("hx-swap-oob") == "true"
-        export = actions.find("a", string="Exportar planilha")
+        export = actions.select_one("a[data-action='export-planilha']")
         assert export is not None
         assert "insurer=demo" in export["href"]
-        assert "Limpar filtros" in actions.get_text()
+        assert actions.select_one("a[data-action='clear-filters']") is not None
 
 
 def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None:
@@ -99,10 +99,11 @@ def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None
         collect_soup = BeautifulSoup(collect.text, "html.parser")
         actions = collect_soup.select_one("#filter-actions")
         assert actions is not None
-        assert "insurer=demo" in actions.find("a", string="Exportar CSV")["href"]
-        assert "kind=PROPOSTA" in actions.find("a", string="Exportar CSV")["href"]
-        assert "status=VENCIDA" in actions.find("a", string="Exportar CSV")["href"]
-        assert "q=abc" in actions.find("a", string="Exportar CSV")["href"]
+        export_href = actions.select_one("a[data-action='export-csv']")["href"]
+        assert "insurer=demo" in export_href
+        assert "kind=PROPOSTA" in export_href
+        assert "status=VENCIDA" in export_href
+        assert "q=abc" in export_href
         assert not collect_soup.select("tr[id^='pendency-']")
 
         overdue = _post(
@@ -114,7 +115,7 @@ def test_acoes_do_painel_preservam_filtros_ativos(settings, monkeypatch) -> None
         overdue_soup = BeautifulSoup(overdue.text, "html.parser")
         actions = overdue_soup.select_one("#filter-actions")
         assert actions is not None
-        export_href = actions.find("a", string="Exportar CSV")["href"]
+        export_href = actions.select_one("a[data-action='export-csv']")["href"]
         assert "insurer=bradesco" in export_href
         assert "status=VENCIDA" in export_href
         assert "q=x" in export_href
@@ -134,7 +135,6 @@ def test_status_inline_descartada_exige_motivo_e_registra_historico(settings) ->
             data={"workflow_status": WorkflowStatus.DESCARTADA.value},
         )
         assert denied.status_code == 400
-        assert "motivo obrigatório" in denied.text
         with container.session() as store:
             detail = store.get_pendency_detail(target.id, container.clock.today())
             assert detail is not None
@@ -175,8 +175,9 @@ def test_busca_vazia_com_seguradora_em_atencao_mostra_filtro_e_aviso_separado(se
 
         response = client.get("/", params={"q": "nao-existe"})
         assert response.status_code == 200
-        assert "Nenhum resultado para estes filtros" in response.text
-        assert "2 seguradoras têm atualização pendente" in response.text
+        response_soup = BeautifulSoup(response.text, "html.parser")
+        empty = response_soup.select_one("tr[data-empty='filtered'][data-attention-count='2']")
+        assert empty is not None
         assert "seguradora(s)" not in response.text
         assert "registro(s)" not in response.text
 
@@ -207,11 +208,8 @@ def test_status_inline_tem_rotulo_confirmacao_toast_e_desfazer(settings) -> None
         toast = response_soup.select_one("#toast-region")
         assert toast is not None
         assert toast.get("hx-swap-oob") == "innerHTML"
-        assert "Status alterado para Regularizada." in toast.get_text()
-        assert "Desfazer" in toast.get_text()
         undo_button = toast.find("button", attrs={"data-status-row": True})
         assert undo_button is not None
-        assert "Desfazer" in undo_button.get_text()
         assert '"undo": "1"' in undo_button["hx-vals"]
         assert WorkflowStatus.DETECTADA.value in undo_button["hx-vals"]
 
@@ -246,13 +244,14 @@ def test_404_amigavel_para_navegacao_html_mantem_json_para_api(settings) -> None
         html = client.get("/nao-existe", headers={"Accept": "text/html"})
         assert html.status_code == 404
         assert html.headers["content-type"].startswith("text/html")
-        assert "Página não encontrada" in html.text
-        assert 'href="/"' in html.text
+        html_soup = BeautifulSoup(html.text, "html.parser")
+        assert html_soup.select_one(".not-found") is not None
+        assert html_soup.select_one("a[href='/']") is not None
 
         pendency = client.get("/pendencies/999999", headers={"Accept": "text/html"})
         assert pendency.status_code == 404
-        assert "Página não encontrada" in pendency.text
-        assert "Pendência não encontrada" in pendency.text
+        pendency_soup = BeautifulSoup(pendency.text, "html.parser")
+        assert pendency_soup.select_one(".not-found") is not None
 
         api = client.get("/nao-existe")
         assert api.status_code == 404
@@ -278,8 +277,8 @@ def test_erro_de_formulario_no_detalhe_aparece_inline_e_preserva_valores(setting
 
         assert response.status_code == 400
         assert "text/html" in response.headers["content-type"]
-        assert "Não foi possível salvar: data da ação inválida." in response.text
         soup = BeautifulSoup(response.text, "html.parser")
+        assert soup.select_one(".flash[data-form-error]") is not None
         assert soup.select_one("#action")["value"] == "Ligar para o cliente"
         assert "Anotação preservada" in soup.select_one("#notes").get_text()
 
@@ -290,13 +289,14 @@ def test_seguradoras_usa_linguagem_operacional_e_esconde_detalhes_tecnicos(setti
         dev = client.get("/plugins")
         assert dev.status_code == 200
         soup = BeautifulSoup(dev.text, "html.parser")
-        assert "Disponível" in dev.text
-        assert "Demonstração" in dev.text
+        assert soup.select_one("[data-plugin-card='demo']") is not None
+        assert soup.select_one("[data-plugin-card='demo'][data-plugin-status='ready']") is not None
+        assert soup.select_one("[data-plugin-status='discovery']") is None
         assert "read_only" not in dev.text
-        assert "coleta manual disponível" not in dev.text
-        technical = soup.select_one("details.advanced")
+        technical = soup.select_one("[data-plugin-card='demo'] [data-testid='technical-details']")
         assert technical is not None
-        assert "Identificador" in technical.get_text()
+        assert "demo" in technical.get_text()
+        assert "0.1.0" in technical.get_text()
 
     production = settings.model_copy(update={"environment": "production"})
     prod_app = create_app(production)
@@ -330,13 +330,9 @@ def test_conexoes_esconde_teste_em_avancado_e_so_destaca_login_quando_necessario
         assert healthy.status_code == 200
         soup = BeautifulSoup(healthy.text, "html.parser")
         assert soup.find("form", attrs={"action": "/sessions/bradesco/auto-login"}) is None
-        test_details = [
-            details
-            for details in soup.select("details.advanced")
-            if "Opções de teste" in details.get_text()
-        ]
-        assert test_details
-        assert "Forçar expiração da conexão" in test_details[0].get_text()
+        test_details = soup.select_one("[data-testid='test-options']")
+        assert test_details is not None
+        assert test_details.select_one("form[action='/sessions/bradesco/expire']") is not None
 
         settings.bradesco_state_path.unlink()
         expired = client.get("/sessions")

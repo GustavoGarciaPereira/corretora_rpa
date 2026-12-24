@@ -1,4 +1,5 @@
-<tr id="pendency-{{ p.id }}" class="{% if p.is_overdue %}row-overdue{% endif %}">
+<tr id="pendency-{{ p.id }}" class="{% if p.is_overdue %}row-overdue{% endif %}"
+    data-workflow-status="{{ p.workflow_status.value }}">
   <td data-label="Selecionar" class="col-select">
     <input type="checkbox" name="pendency_ids" value="{{ p.id }}" form="bulk-form"
            aria-label="Selecionar pendência de {{ p.insured_name }}">

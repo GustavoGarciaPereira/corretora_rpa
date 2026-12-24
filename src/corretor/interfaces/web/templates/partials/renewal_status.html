@@ -1,6 +1,6 @@
 {% set status = renewal.status %}
 {% set needs_renewal = needs_renewal|default(true) %}
-<div id="renewal-status"
+<div id="renewal-status" data-renewal-status="{{ status }}"
      {% if status == 'running' %}
      hx-get="/sessions/{{ slug }}/renew/status"
      hx-trigger="every 2s"

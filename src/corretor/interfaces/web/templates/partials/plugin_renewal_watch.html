@@ -1,4 +1,5 @@
 <div id="renewal-watch-{{ slug }}" class="renewal-watch" aria-live="polite"
+     data-renewal-status="running"
      hx-get="/renewal/{{ slug }}/status?mode=plugins"
      hx-trigger="every 2s"
      hx-swap="outerHTML">
