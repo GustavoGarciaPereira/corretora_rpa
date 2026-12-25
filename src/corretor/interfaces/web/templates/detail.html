@@ -8,13 +8,11 @@
   <div>
     <a class="muted" href="/">← Voltar ao painel</a>
     <h1>{{ p.insured_name }}</h1>
-    <p class="muted">
+    <p class="detail-meta">
       <span class="badge kind-{{ p.kind.css_class }}">{{ p.kind.label }}</span>
-      {{ p.insurer_name }} · {{ p.policy_number }} · {{ p.branch }}
+      <span class="badge {{ p.workflow_status.css_class }}">{{ p.workflow_status.label }}</span>
+      <span class="muted">{{ p.insurer_name }} · {{ p.policy_number }} · {{ p.branch }}</span>
     </p>
-  </div>
-  <div>
-    <span class="badge {{ p.workflow_status.css_class }}">{{ p.workflow_status.label }}</span>
   </div>
 </div>
 
