@@ -74,6 +74,7 @@ agendador ativo e validar os termos de uso (Etapas 1 e 3 do `docs/PLANO.md`).
 | Documento | Papel |
 |---|---|
 | `docs/PRD.md` | **Fonte da verdade de produto**: problema, escopo, regras, critérios de aceitação e UX |
+| `docs/V1.md` | Escopo congelado da v1, critério objetivo de saída e backlog pós-v1 |
 | `docs/PLANO.md` | Passo a passo de execução, entregas, estimativas e critérios de aceite por etapa |
 | `docs/BACKLOG-INTEGRACOES.md` | Backlog de integração das plataformas de seguradoras, com habilitadores, ondas e checklist de onboarding |
 | `docs/RECEITAS.md` | Formato e operação de receitas declarativas (`mode: recipe`) para plugins DOM |

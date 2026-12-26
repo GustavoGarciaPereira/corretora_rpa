@@ -6,6 +6,12 @@
 > continua sendo um atributo da apólice para filtro e relatório, não um usuário
 > do sistema. Ficam fora do escopo atual login de produtor/gestor, escopo por
 > produtor e operação multi-corretora.
+>
+> **Escopo da v1 (2026-12-26):** definido em `docs/V1.md` — operação local
+> single-operator de Bradesco + Allianz com coleta diária auditável e painel
+> consolidado. Critérios objetivos de saída e itens explicitamente pós-v1
+> (Porto, criptografia em repouso, multi-worker, multiusuário, alertas
+> externos, API oficial/ERP) ficam congelados ali.
 
 ## 1. Alinhamento Estratégico
 
