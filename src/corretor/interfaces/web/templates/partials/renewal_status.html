@@ -1,5 +1,6 @@
 {% set status = renewal.status %}
 {% set needs_renewal = needs_renewal|default(true) %}
+{% set renewal_stale = renewal_stale|default(false) %}
 <div id="renewal-status" data-renewal-status="{{ status }}"
      {% if status == 'running' %}
      hx-get="/sessions/{{ slug }}/renew/status"
@@ -12,11 +13,28 @@
     {{ renewal.message|redact_urls }}
   </div>
   <p class="muted small">Aguardando login… esta tela atualiza sozinha.</p>
-  {% elif status == 'success' %}
+  {% elif status == 'success' and not renewal_stale %}
   <div class="flash success">
     <strong>Sessão renovada.</strong> {{ renewal.message|redact_urls }}
   </div>
   <a class="btn primary" href="/">Ir ao painel e coletar</a>
+  {% elif status == 'success' %}
+  <div class="flash warning">
+    <strong>A conexão expirou de novo.</strong>
+    A última renovação foi concluída, mas a sessão atual precisa ser renovada.
+  </div>
+  {% if auto_available %}
+  <form hx-post="/sessions/{{ slug }}/auto-login"
+        hx-target="#renewal-status" hx-swap="outerHTML">
+    <button class="btn" type="submit">Tentar login automático</button>
+  </form>
+  {% endif %}
+  {% if renewal_enabled %}
+  <form hx-post="/sessions/{{ slug }}/renew"
+        hx-target="#renewal-status" hx-swap="outerHTML">
+    <button class="btn primary" type="submit">Renovar manualmente</button>
+  </form>
+  {% endif %}
   {% elif status in ('error', 'captcha', 'credentials') %}
   <div class="flash error">{{ renewal.message|redact_urls }}</div>
   {% if auto_available %}

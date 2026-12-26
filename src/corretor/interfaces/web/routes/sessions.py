@@ -51,13 +51,18 @@ def sessions(
         label, badge = _state(item)
         if manager is not None and not state_exists:
             label, badge = "expirada", "danger"
+        renewal = manager.status() if manager is not None else None
+        needs_renewal = item.state.needs_attention or not state_exists
         rows.append(
             {
                 "health": item,
                 "label": label,
                 "badge": badge,
                 "manager": manager,
-                "renewal": manager.status() if manager is not None else None,
+                "renewal": renewal,
+                "renewal_stale": bool(
+                    renewal is not None and renewal.status == "success" and needs_renewal
+                ),
                 "auto_available": manager.auto_available() if manager is not None else False,
                 "state_exists": state_exists,
                 "state_path": state_path,

@@ -3,6 +3,7 @@ from __future__ import annotations
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from corretor.domain.enums import RunStatus
 from corretor.interfaces.web.app import create_app
 
 
@@ -38,6 +39,41 @@ def test_sessions_mostra_renovacao_manual_da_allianz(settings) -> None:
         assert (
             watch_soup.select_one("#renewal-watch-allianz[data-renewal-status='idle']") is not None
         )
+
+
+def test_sessions_reexibe_renovacao_quando_sucesso_antigo_e_sessao_expirou(settings) -> None:
+    settings.allianz_state_path.write_text("{}", encoding="utf-8")
+    (settings.allianz_state_path.parent / "allianz-renewal.json").write_text(
+        '{"status": "success", "message": "login concluído; sessão salva"}',
+        encoding="utf-8",
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        container = app.state.container
+        with container.session() as store:
+            insurer = store.create_insurer("allianz", "Allianz Seguros", "allianz")
+            now = container.clock.now()
+            run = store.start_run(insurer.id, now, origin="web")
+            store.finish_run(
+                run.id,
+                RunStatus.NEEDS_ATTENTION,
+                now,
+                0,
+                0,
+                0,
+                "sessão da Allianz expirada; refaça o login manual",
+                "",
+            )
+            store.set_insurer_run_times(insurer.id, now, None)
+
+        response = client.get("/sessions")
+
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.text, "html.parser")
+        card = soup.select_one("[data-session-card='allianz']")
+        assert card is not None
+        assert "A conexão expirou de novo." in card.get_text()
+        assert card.select_one("form[hx-post='/sessions/allianz/renew']") is not None
 
 
 def test_forcar_expiracao_da_allianz_usa_caminho_temporario(settings) -> None:

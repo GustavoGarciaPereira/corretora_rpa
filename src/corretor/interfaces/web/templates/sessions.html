@@ -47,6 +47,7 @@
     {% set renewal = row.renewal %}
     {% set auto_available = row.auto_available %}
     {% set needs_renewal = item.state.needs_attention or not row.state_exists %}
+    {% set renewal_stale = row.renewal_stale %}
     {% include "partials/renewal_status.html" %}
 
     <details class="advanced" data-testid="session-advanced">
