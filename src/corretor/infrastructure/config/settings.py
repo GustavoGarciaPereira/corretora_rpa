@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import yaml
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -93,6 +93,17 @@ class Settings(BaseSettings):
     closed_pendency_retention_days: int = Field(default=730, ge=1)
     operator_name: str = "Operador local"
 
+    auth_enabled: bool = False
+    auth_username: str = "operador"
+    auth_password_hash: SecretStr | None = None
+    auth_session_secret: SecretStr | None = None
+    auth_credential_source: str = "env"  # env | keyring
+    auth_keyring_service: str = "corretor-rpa"
+    auth_keyring_username: str = "operator-panel"
+    auth_session_ttl_minutes: int = Field(default=480, ge=1, le=43200)
+    auth_login_max_attempts: int = Field(default=5, ge=1, le=100)
+    auth_login_lockout_seconds: int = Field(default=300, ge=1, le=86400)
+
     enable_scheduler: bool = False
     scheduler_hour: int = 8
     scheduler_minute: int = 0
@@ -121,6 +132,30 @@ class Settings(BaseSettings):
         if value not in {"development", "production"}:
             raise ValueError("ENVIRONMENT deve ser 'development' ou 'production'")
         return value
+
+    @field_validator("auth_credential_source", mode="before")
+    @classmethod
+    def _validate_auth_source(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value not in {"env", "keyring"}:
+            raise ValueError("AUTH_CREDENTIAL_SOURCE deve ser 'env' ou 'keyring'")
+        return value
+
+    @field_validator("auth_username", mode="before")
+    @classmethod
+    def _validate_auth_username(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+        if not value:
+            raise ValueError("AUTH_USERNAME não pode ficar vazio")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_auth_requirements(self):
+        if not self.panel_local_only and not self.auth_enabled:
+            raise ValueError("PANEL_LOCAL_ONLY=false exige AUTH_ENABLED=true")
+        return self
 
     @model_validator(mode="after")
     def _validate_plugin_extras(self):

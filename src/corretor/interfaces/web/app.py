@@ -6,10 +6,11 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -19,6 +20,10 @@ from corretor.infrastructure.config import Settings
 from corretor.infrastructure.container import Container
 from corretor.infrastructure.logging import configure_logging as _configure_structured_logging
 from corretor.infrastructure.logging import request_id_var
+from corretor.infrastructure.operator_auth import (
+    OperatorCredentials,
+    resolve_operator_credentials,
+)
 
 from .access import (
     HOST_NOT_ALLOWED_DETAIL,
@@ -27,8 +32,10 @@ from .access import (
     is_local_request,
     origin_is_same_site,
 )
+from .auth import is_public_path, session_from_request
 from .csrf import CSRF_COOKIE, new_csrf_token, require_csrf, valid_csrf_token
 from .filters import register_filters
+from .login_rate_limit import LoginRateLimiter
 from .routes import ROUTERS
 
 logger = logging.getLogger(__name__)
@@ -75,10 +82,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ENVIRONMENT=development: /docs, /redoc e /openapi.json habilitados; "
             "use production fora do desenvolvimento"
         )
-    if not settings.panel_local_only:
+    if not settings.panel_local_only and not settings.auth_enabled:
+        raise RuntimeError("PANEL_LOCAL_ONLY=false exige AUTH_ENABLED=true")
+    operator_credentials: OperatorCredentials | None = None
+    if settings.auth_enabled:
+        operator_credentials = resolve_operator_credentials(settings)
+    else:
         logger.warning(
-            "PANEL_LOCAL_ONLY=false: painel sem autenticação acessível fora do loopback; "
-            "use VPN/SSH e a autenticação da Etapa 2"
+            "AUTH_ENABLED=false: painel sem login; mantenha PANEL_LOCAL_ONLY=true ou use VPN/SSH"
         )
     container = Container(settings)
 
@@ -100,6 +111,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs_enabled else None,
     )
     app.state.container = container
+    app.state.operator_credentials = operator_credentials
+    app.state.login_limiter = LoginRateLimiter(
+        settings.auth_login_max_attempts,
+        settings.auth_login_lockout_seconds,
+    )
 
     def _wants_html(request: Request) -> bool:
         return "text/html" in request.headers.get("accept", "").lower()
@@ -147,6 +163,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     status_code=403,
                 )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        request.state.auth_enabled = settings.auth_enabled
+        authenticated = not settings.auth_enabled
+        request.state.authenticated = authenticated
+        request.state.operator_username = ""
+        if settings.auth_enabled and operator_credentials is not None:
+            session = session_from_request(request, operator_credentials)
+            if session is not None:
+                authenticated = True
+                request.state.authenticated = True
+                request.state.operator_username = session.username
+        if authenticated or is_public_path(request.url.path):
+            return await call_next(request)
+        if request.headers.get("HX-Request", "").lower() == "true":
+            return Response(status_code=200, headers={"HX-Redirect": "/login"})
+        if request.method in {"GET", "HEAD"} and request.url.path not in {"/", ""}:
+            next_target = request.url.path
+            if request.url.query:
+                next_target = f"{next_target}?{request.url.query}"
+            location = f"/login?next={quote(next_target, safe='/')}"
+            return RedirectResponse(location, status_code=303)
+        return RedirectResponse("/login", status_code=303)
 
     @app.middleware("http")
     async def log_request_duration(request: Request, call_next):

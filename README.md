@@ -15,9 +15,11 @@ portais.
 > automaticamente. A coleta automática roda em dias úteis (com
 > `ENABLE_SCHEDULER=true`), distingue `PARTIAL` por fonte, bloqueia regularização
 > em massa por anomalia de snapshot, expurga evidências após 90 dias, gera
-> backup diário do SQLite e restringe `/sessions` ao loopback. **Próximo marco:**
-> completar a sombra monitorada e validar os termos de uso antes de ampliar
-> cobertura.
+> backup diário do SQLite e restringe `/sessions` ao loopback. Há **login
+> opcional do operador** (`AUTH_ENABLED=true`; senha em hash no env/keyring,
+> sessão assinada e rate limit) para acesso remoto autenticado (ex.: ngrok com
+> HTTPS). **Próximo marco:** completar a sombra monitorada e validar os termos
+> de uso antes de ampliar cobertura.
 
 ## Documentos
 
@@ -358,7 +360,11 @@ para eventos/execuções), `CLOSED_PENDENCY_RETENTION_DAYS` (padrão 730 para
 pendências fechadas inativas), `OPERATOR_NAME` (ator padrão da auditoria),
 `BACKUP_DIR` (padrão `data/backups`), `BACKUP_RETENTION_DAYS` (padrão 30),
 `LOG_LEVEL`, `LOG_FORMAT` (`json` padrão com request-id; `text` para leitura
-humana), `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
+humana), `AUTH_ENABLED`, `AUTH_USERNAME`, `AUTH_CREDENTIAL_SOURCE`,
+`AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_KEYRING_SERVICE`,
+`AUTH_KEYRING_USERNAME`, `AUTH_SESSION_TTL_MINUTES`,
+`AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS`,
+`SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT`,
 `BRADESCO_PROPOSALS_ENDPOINT`, `BRADESCO_COLLECT_PARCELAS`,
 `BRADESCO_COLLECT_PROPOSALS`, `BRADESCO_HEADLESS`, `BRADESCO_TIMEOUT_MS`,
 `BRADESCO_MODE`, `BRADESCO_API_BASE_URL`, `BRADESCO_API_TOKEN_URL`,
@@ -373,7 +379,18 @@ humana), `SESSION_RENEWAL_LOCAL_ONLY`, `BRADESCO_STATE_PATH`, `BRADESCO_ENDPOINT
 ## Segurança e LGPD
 
 > O botão de renovação abre um navegador na máquina onde o servidor roda. Não
-> exponha a aplicação publicamente (ngrok etc.) sem autenticação.
+> exponha a aplicação publicamente (ngrok etc.) sem login autenticado
+> (`AUTH_ENABLED=true`) e host específico em `PANEL_ALLOWED_HOSTS`; siga o
+> [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+- **Login do operador** (`AUTH_ENABLED=true`): credencial única, senha em hash
+  scrypt e segredo de sessão no env ou keyring
+  (`corretor auth generate-env` / `corretor auth set-password`), cookie de
+  sessão assinado `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS, logout no topo,
+  rate limit de tentativas (429 + `Retry-After`) e proteção de todas as rotas
+  exceto `/health`, `/healthz`, `/login`, `/static/*` e `/favicon.ico`. Trocar
+  a senha invalida sessões antigas. Desligado por padrão; local-only continua
+  exigindo loopback, e `PANEL_LOCAL_ONLY=false` exige `AUTH_ENABLED=true`.
 
 - **Nunca** leia o arquivo `senha` nem copie credenciais de `links.txt` para o
   projeto.

@@ -1,4 +1,5 @@
 from . import (
+    auth,
     collection,
     dashboard,
     digest,
@@ -13,6 +14,7 @@ from . import (
 )
 
 ROUTERS = (
+    auth.router,
     dashboard.router,
     collection.router,
     pendencies.router,

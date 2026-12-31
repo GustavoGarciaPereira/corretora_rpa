@@ -1,8 +1,9 @@
 # Deploy e exposição de rede
 
-> Este runbook cobre o mínimo de segurança para executar o painel antes da
-> autenticação da Etapa 2. **Não publique o painel na internet** enquanto não
-> houver autenticação e CSRF completos.
+> Este runbook cobre o mínimo de segurança para executar o painel. O login do
+> operador (`AUTH_ENABLED=true`) é o pré-requisito para acesso remoto; sem ele,
+> mantenha `PANEL_LOCAL_ONLY=true` (loopback ou VPN/SSH). `PANEL_LOCAL_ONLY=false`
+> exige `AUTH_ENABLED=true`. **Nunca** exponha o painel publicamente sem login.
 
 ## Modo padrão (sem proxy)
 
@@ -20,6 +21,8 @@ Configuração recomendada no `.env`:
 ENVIRONMENT=production
 SESSION_RENEWAL_LOCAL_ONLY=true
 PANEL_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]
+# Opcional: login do operador também em uso local
+# AUTH_ENABLED=true
 ```
 
 Com `ENVIRONMENT=production`, `/docs`, `/redoc` e `/openapi.json` ficam
@@ -158,8 +161,54 @@ uv run uvicorn corretor.main:app \
 
 - Sem `--proxy-headers`, o comportamento permanece o do modo padrão (socket).
 - Com proxy, o `POST /collect` e os botões de renovação continuam exigindo que
-  o cliente real seja loopback (`SESSION_RENEWAL_LOCAL_ONLY=true`). Para acesso
-  da equipe, espere a autenticação da Etapa 2.
+  o cliente real seja loopback (`SESSION_RENEWAL_LOCAL_ONLY=true`).
+- Para acesso remoto autenticado, use `PANEL_LOCAL_ONLY=false` +
+  `AUTH_ENABLED=true` + o host público em `PANEL_ALLOWED_HOSTS` (ver seção
+  seguinte).
+
+## Acesso remoto autenticado (ngrok/HTTPS)
+
+Passo a passo para disponibilizar o painel por um túnel ou proxy HTTPS:
+
+1. **Gere a credencial do operador** (nunca senha em texto):
+   - keyring (recomendado): `uv run python -m corretor.cli auth set-password`
+     e configure `AUTH_CREDENTIAL_SOURCE=keyring`;
+   - ou env: `uv run python -m corretor.cli auth generate-env`, cole as linhas
+     `AUTH_USERNAME`/`AUTH_PASSWORD_HASH`/`AUTH_SESSION_SECRET` no `.env`
+     (`chmod 600`) e use `AUTH_CREDENTIAL_SOURCE=env`.
+2. **Configure o `.env`**:
+   ```dotenv
+   AUTH_ENABLED=true
+   AUTH_USERNAME=operador
+   AUTH_CREDENTIAL_SOURCE=keyring
+   AUTH_SESSION_TTL_MINUTES=120
+   AUTH_LOGIN_MAX_ATTEMPTS=5
+   AUTH_LOGIN_LOCKOUT_SECONDS=300
+   PANEL_LOCAL_ONLY=false
+   PANEL_ALLOWED_HOSTS=localhost,127.0.0.1,[::1],SEU-DOMINIO.ngrok-free.app
+   SESSION_RENEWAL_LOCAL_ONLY=true
+   ```
+   `PANEL_ALLOWED_HOSTS` deve conter **apenas** o domínio do túnel; nunca use
+   `*`. `PANEL_LOCAL_ONLY=false` sem `AUTH_ENABLED=true` derruba o startup.
+3. **Suba o uvicorn atrás do proxy** confiando só no agente local, para que o
+   cookie saia `Secure` e o HSTS seja emitido em HTTPS:
+   ```bash
+   uv run uvicorn corretor.main:app --host 127.0.0.1 --port 8000 \
+     --proxy-headers --forwarded-allow-ips=127.0.0.1
+   ```
+   Se o serviço systemd for usado, ajuste o `ExecStart` com essas duas flags.
+4. **Suba o túnel** (ex.: `ngrok http 8000`) e compartilhe apenas a URL HTTPS.
+   O `/login` pede usuário/senha; o cookie de sessão é `HttpOnly`,
+   `SameSite=Lax` e `Secure`. `/health` e `/healthz` continuam públicos (para
+   sondas), o resto exige sessão.
+5. **Encerre o túnel** ao terminar e, se quiser voltar ao modo local, defina
+   `PANEL_LOCAL_ONLY=true` e `AUTH_ENABLED=false` (ou mantenha o login ativo).
+
+Limitações conhecidas nesse modo: quem estiver autenticado é o operador pleno
+(pode alterar status; `SESSION_RENEWAL_LOCAL_ONLY=true` continua bloqueando
+`/sessions`/renovação para clientes remotos reais); o rate limit de login é em
+memória, por cliente, e reinicia com o processo. Trocar a senha invalida todas
+as sessões por causa da versão da credencial no token.
 
 ## Execução contínua (systemd)
 
@@ -201,14 +250,15 @@ um plugin `ready` cadastrado no banco. O contrário aparece em `/health`
 `COLLECTION_TIMEOUT_S` (padrão 900s) para limitar o tempo de cada coleta; o
 watchdog encerra também o worker de renovação ligado à coleta expirada.
 
-## Checklist antes de expor na LAN
+## Checklist antes de expor na LAN/internet
 
+- [ ] `AUTH_ENABLED=true` com credencial configurada (`corretor auth status`).
 - [ ] `SESSION_RENEWAL_LOCAL_ONLY=true`.
 - [ ] `ENVIRONMENT=production` (docs automáticas fechadas).
 - [ ] `PANEL_ALLOWED_HOSTS` contém apenas os hosts legítimos (loopback e, se
-  houver, o nome do proxy/LAN).
+  houver, o domínio do proxy/túnel).
 - [ ] Proxy configurado com `--proxy-headers` e `forwarded-allow-ips` restrito.
-- [ ] Autenticação/CSRF da Etapa 2 concluídos antes de qualquer acesso remoto.
+- [ ] CSRF double-submit ativo em todos os `POST` (inclui `/login` e `/logout`).
 - [ ] `data/`, `.env`, banco e evidências fora do versionamento e com
   permissões `600`/`700`; chaves desconhecidas/legadas removidas do `.env`.
 - [ ] Retenção de evidências, descobertas e screenshots validada

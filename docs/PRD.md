@@ -7,6 +7,12 @@
 > do sistema. Ficam fora do escopo atual login de produtor/gestor, escopo por
 > produtor e operação multi-corretora.
 >
+> **Atualização (2026-12-31): login single-operator.** Foi adicionado login
+> opcional do operador (`AUTH_ENABLED=true`, senha em hash no env/keyring,
+> sessão assinada, logout e rate limit) para permitir acesso remoto autenticado
+> (ex.: ngrok com HTTPS). Continua sem papéis, sem login de produtor e sem
+> multiusuário; `PANEL_LOCAL_ONLY=false` exige o login ativo.
+>
 > **Escopo da v1 (2026-12-26):** definido em `docs/V1.md` — operação local
 > single-operator de Bradesco + Allianz com coleta diária auditável e painel
 > consolidado. Critérios objetivos de saída e itens explicitamente pós-v1
@@ -61,7 +67,7 @@
 * Integração bidirecional com ERP/CRM; o MVP entrega painel próprio e exportação CSV.
 * Conciliação de comissões.
 * Outros tipos de pendência, como sinistros, renovações e documentos.
-* Multiusuário avançado, papéis/autenticação de equipe, login de produtor e operação multi-corretora (escopo single-operator local).
+* Multiusuário avançado, papéis/permissões de equipe, login de produtor e operação multi-corretora (escopo single-operator; o login single-operator simples está incluído).
 * Aplicativo mobile.
 * Qualquer tentativa de contornar MFA, captcha ou mecanismos de segurança dos portais.
 
@@ -80,7 +86,7 @@
 * **Atualidade dos dados:** se a última coleta bem-sucedida de uma seguradora tiver mais de 26 horas, o painel deve indicar “dados desatualizados”.
 * **Falha explícita:** falha de coleta nunca pode ser exibida como ausência de pendências. Resultados parciais devem ser identificados como tais.
 * **Descarte:** a mudança para Descartada exige justificativa registrada e não reabre automaticamente se a parcela reaparecer; o caso deve ser sinalizado.
-* **Acesso:** operação single-operator local na máquina da corretora (loopback ou VPN/SSH); toda alteração de tratamento e coleta registra autor/origem e diff de campos para auditoria; produtor é atributo da carteira, não usuário.
+* **Acesso:** operação single-operator na máquina da corretora (loopback ou VPN/SSH) ou acesso remoto autenticado com `AUTH_ENABLED=true`; toda alteração de tratamento e coleta registra autor/origem e diff de campos para auditoria; produtor é atributo da carteira, não usuário.
 * **Privacidade:** CPF e demais dados pessoais devem ser mascarados quando não essenciais, com controle de acesso e retenção definida. As evidências de coleta são expurgadas após 90 dias por padrão (`EVIDENCE_RETENTION_DAYS`).
 * **Somente leitura:** nenhuma ação financeira ou alteração de apólice pode ser executada pela solução.
 * **Nova seguradora:** só pode ser ativada após validação de coleta e deve aparecer no painel de saúde com seu status.

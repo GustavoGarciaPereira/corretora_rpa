@@ -23,6 +23,12 @@ from corretor.infrastructure.credentials import (
     store_credentials_for_profile,
 )
 from corretor.infrastructure.logging import configure_logging
+from corretor.infrastructure.operator_auth import (
+    clear_operator_credentials,
+    generate_operator_credentials,
+    resolve_operator_credentials,
+    store_operator_credentials,
+)
 from corretor.infrastructure.plugin_config import manifest_for_slug
 from corretor.infrastructure.plugins import (
     PluginRegistry,
@@ -93,6 +99,19 @@ def build_parser() -> argparse.ArgumentParser:
     credentials.add_argument("action", choices=["set", "status", "clear"])
     credentials.add_argument("portal")
 
+    auth = sub.add_parser("auth", help="gerencia o login do operador do painel")
+    auth_sub = auth.add_subparsers(dest="auth_command", required=True)
+    auth_set = auth_sub.add_parser(
+        "set-password", help="gera hash/segredo e salva a credencial no keyring"
+    )
+    auth_set.add_argument("--username", default=None)
+    auth_env = auth_sub.add_parser(
+        "generate-env", help="gera AUTH_USERNAME/AUTH_PASSWORD_HASH/AUTH_SESSION_SECRET para o .env"
+    )
+    auth_env.add_argument("--username", default=None)
+    auth_sub.add_parser("status", help="mostra se as credenciais do operador estão configuradas")
+    auth_sub.add_parser("clear", help="remove as credenciais do operador do keyring")
+
     plugin = sub.add_parser("plugin", help="cria e valida plugins de seguradora")
     plugin_sub = plugin.add_subparsers(dest="plugin_command", required=True)
     plugin_new = plugin_sub.add_parser("new", help="cria um plugin a partir do modelo")
@@ -145,6 +164,55 @@ def _credentials(settings: Settings, action: str, portal: str) -> int:
             return 0
     except CredentialsError as exc:
         print(f"credenciais: {exc}")
+        return 1
+    return 2
+
+
+def _prompt_operator_password() -> str | None:
+    password = getpass.getpass("Senha do operador do painel: ")
+    confirmation = getpass.getpass("Confirme a senha: ")
+    if password != confirmation:
+        print("senhas não conferem")
+        return None
+    return password
+
+
+def _auth(settings: Settings, args: argparse.Namespace) -> int:
+    try:
+        if args.auth_command == "status":
+            credentials = resolve_operator_credentials(settings)
+            print(
+                f"credenciais do operador configuradas "
+                f"(usuário: {credentials.username}, fonte: {settings.auth_credential_source})"
+            )
+            return 0
+        if args.auth_command == "clear":
+            clear_operator_credentials(settings)
+            print("credenciais do operador removidas")
+            return 0
+        if args.auth_command == "set-password":
+            password = _prompt_operator_password()
+            if password is None:
+                return 2
+            credentials = store_operator_credentials(settings, password, args.username)
+            print(f"credenciais do operador salvas no keyring (usuário: {credentials.username})")
+            print(
+                "configure AUTH_ENABLED=true e AUTH_CREDENTIAL_SOURCE=keyring no .env "
+                "para ativar o login."
+            )
+            return 0
+        if args.auth_command == "generate-env":
+            password = _prompt_operator_password()
+            if password is None:
+                return 2
+            credentials = generate_operator_credentials(settings, password, args.username)
+            print(f"AUTH_USERNAME='{credentials.username}'")
+            print(f"AUTH_PASSWORD_HASH='{credentials.password_hash}'")
+            print(f"AUTH_SESSION_SECRET='{credentials.session_secret}'")
+            print("cole as linhas no .env (chmod 600) e defina AUTH_ENABLED=true.")
+            return 0
+    except CredentialsError as exc:
+        print(f"auth: {exc}")
         return 1
     return 2
 
@@ -277,6 +345,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "credentials":
         return _credentials(settings, args.action, args.portal)
+
+    if args.command == "auth":
+        return _auth(settings, args)
 
     if args.command == "plugin":
         if args.plugin_command == "new":

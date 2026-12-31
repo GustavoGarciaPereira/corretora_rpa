@@ -105,6 +105,44 @@ def test_cli_backup_cria_arquivo(monkeypatch, tmp_path, capsys) -> None:
     assert destination.exists()
 
 
+def test_cli_auth_generate_env_nao_imprime_senha(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("EVIDENCE_DIR", "/tmp/opencode/auth-cli/evidence")
+    monkeypatch.setenv("DISCOVERY_DIR", "/tmp/opencode/auth-cli/discovery")
+    passwords = iter(["senha-de-teste-longa", "senha-de-teste-longa"])
+    monkeypatch.setattr("corretor.interfaces.cli.getpass.getpass", lambda _prompt: next(passwords))
+
+    assert main(["auth", "generate-env", "--username", "operador"]) == 0
+    output = capsys.readouterr().out
+    assert "AUTH_USERNAME='operador'" in output
+    assert "AUTH_PASSWORD_HASH='scrypt$" in output
+    assert "AUTH_SESSION_SECRET='" in output
+    assert "senha-de-teste-longa" not in output
+
+
+def test_cli_auth_generate_env_rejeita_senhas_diferentes(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("EVIDENCE_DIR", "/tmp/opencode/auth-cli/evidence")
+    monkeypatch.setenv("DISCOVERY_DIR", "/tmp/opencode/auth-cli/discovery")
+    passwords = iter(["senha-de-teste-longa", "outra-senha-longa"])
+    monkeypatch.setattr("corretor.interfaces.cli.getpass.getpass", lambda _prompt: next(passwords))
+
+    assert main(["auth", "generate-env"]) == 2
+    assert "senhas não conferem" in capsys.readouterr().out
+
+
+def test_cli_auth_status_sem_credenciais(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("EVIDENCE_DIR", "/tmp/opencode/auth-cli/evidence")
+    monkeypatch.setenv("DISCOVERY_DIR", "/tmp/opencode/auth-cli/discovery")
+    monkeypatch.setenv("AUTH_CREDENTIAL_SOURCE", "env")
+    monkeypatch.setenv("AUTH_PASSWORD_HASH", "")
+    monkeypatch.setenv("AUTH_SESSION_SECRET", "")
+
+    assert main(["auth", "status"]) == 1
+    assert "auth:" in capsys.readouterr().out
+
+
 def test_cli_plugin_new_e_check(monkeypatch, tmp_path, capsys) -> None:
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Entrar · {{ app_name }}{% endblock %}
+{% block main_class %}login-container{% endblock %}
+
+{% block content %}
+<section class="login-card" aria-labelledby="login-title">
+  <p class="login-eyebrow">Acesso restrito</p>
+  <h1 id="login-title">Entrar no painel</h1>
+  <p class="muted">Informe a credencial do operador para continuar.</p>
+  {% if error %}
+  <p class="login-error" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="login-form" method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_path }}">
+    <div class="form-field">
+      <label for="login-username">Usuário</label>
+      <input
+        id="login-username"
+        name="username"
+        type="text"
+        value="{{ username }}"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        autofocus
+      >
+    </div>
+    <div class="form-field">
+      <label for="login-password">Senha</label>
+      <input
+        id="login-password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        required
+      >
+    </div>
+    <button class="btn primary" type="submit">Entrar</button>
+  </form>
+</section>
+{% endblock %}

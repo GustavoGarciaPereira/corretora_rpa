@@ -17,6 +17,7 @@ def settings(tmp_path) -> Settings:
         discovery_dir=tmp_path / "discovery",
         backup_dir=tmp_path / "backups",
         panel_allowed_hosts="localhost,127.0.0.1,[::1],testserver,testclient",
+        auth_enabled=False,
         enable_scheduler=False,
         seed_demo=False,
         plugin_paths="",

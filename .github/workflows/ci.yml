@@ -42,6 +42,14 @@ jobs:
       PANEL_URL: http://127.0.0.1:6061
       E2E_ALLOW_WRITES: "1"
       E2E_HEADLESS: "1"
+      AUTH_ENABLED: "true"
+      AUTH_USERNAME: operador
+      AUTH_CREDENTIAL_SOURCE: env
+      AUTH_PASSWORD_HASH: "scrypt$16384$8$1$XHgGd0Ieltm4SiSOKLRVbA$x7YUj08LLl1IpcAwjjyiBhrU78kkvmpl-iM0LuXe-Uk"
+      AUTH_SESSION_SECRET: segredo-de-sessao-e2e-ci-com-mais-de-32-caracteres
+      AUTH_SESSION_TTL_MINUTES: "30"
+      E2E_AUTH_USERNAME: operador
+      E2E_AUTH_PASSWORD: senha-de-teste-e2e
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

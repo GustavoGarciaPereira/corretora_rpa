@@ -97,11 +97,24 @@ define **como** implementar com segurança.
   Validar termos de uso antes de habilitar.
 - **NUNCA** commitar `.env`, banco, evidências ou dumps. Segredos vivem em
   variáveis de ambiente / cofre; no código, apenas referências.
-- **Operação single-operator local** (decisão de 2026-12-19): sem auth/papéis
-  multiusuário; produtor é atributo da apólice. Todo `POST` exige CSRF
-  double-submit (cookie HttpOnly `corretor_csrf` + `X-CSRF-Token` ou campo
-  `csrf_token`; HTMX envia pelo meta `csrf-token` no `app.js`) além da
-  checagem de `Origin`.
+- **Operação single-operator** (decisão de 2026-12-19; login enxuto em
+  2026-12-31): sem papéis/multiusuário; produtor é atributo da apólice. Todo
+  `POST` exige CSRF double-submit (cookie HttpOnly `corretor_csrf` +
+  `X-CSRF-Token` ou campo `csrf_token`; HTMX envia pelo meta `csrf-token` no
+  `app.js`) além da checagem de `Origin`.
+- **Login do operador** (`AUTH_ENABLED`, desligado por padrão): credencial
+  única com senha em hash **scrypt** (`AUTH_PASSWORD_HASH`) e segredo de
+  assinatura de sessão (`AUTH_SESSION_SECRET`), resolvidos de `env` ou do
+  `keyring` (`AUTH_CREDENTIAL_SOURCE=env|keyring`); nunca senha em texto em
+  `.env`/código/log. Sessão em cookie assinado (HMAC-SHA256)
+  `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS, com TTL
+  (`AUTH_SESSION_TTL_MINUTES`) e invalidação automática ao trocar a senha.
+  Rate limit em memória por cliente (`AUTH_LOGIN_MAX_ATTEMPTS`,
+  `AUTH_LOGIN_LOCKOUT_SECONDS`; resposta 429 + `Retry-After`). Todas as rotas
+  ficam protegidas quando ativo, exceto `/health`, `/healthz`, `/login`,
+  `/static/*` e `/favicon.ico`; HTMX sem sessão recebe `HX-Redirect: /login`.
+  `PANEL_LOCAL_ONLY=false` exige `AUTH_ENABLED=true` (validado em `Settings` e
+  no `create_app`). Segredos só via env/cofre; nunca logar senha/token.
 - A raiz do repositório Git é `/home/gustavo` (a home inteira). **Nunca** rodar
   `git add .` ou `git add -A` a partir da home. Adicionar caminhos explícitos:
   `git add rpas/corretor/...`.
@@ -127,8 +140,10 @@ define **como** implementar com segurança.
 - A coleta é **read-only**. Nenhum adapter pode clicar em pagar/emitir.
 - O painel é **local-only por padrão** (`PANEL_LOCAL_ONLY=true`): fora do
   loopback, todas as rotas recebem 403, exceto `/health`/`/healthz`. Não
-  desligue isso sem autenticação; para acesso remoto use VPN/SSH com
-  autenticação ou implemente a Etapa 2. Túnel público (ngrok etc.) sem auth é
+  desligue isso sem `AUTH_ENABLED=true`; para acesso remoto use VPN/SSH com
+  autenticação ou **login do operador + host específico** em
+  `PANEL_ALLOWED_HOSTS` (ex.: ngrok com HTTPS e uvicorn `--proxy-headers` com
+  `--forwarded-allow-ips=127.0.0.1`). Túnel público (ngrok etc.) sem auth é
   proibido.
 - O header `Host` é validado contra `PANEL_ALLOWED_HOSTS` (padrão
   `localhost,127.0.0.1,[::1]`); hosts desconhecidos recebem 403 (proteção
@@ -689,9 +704,11 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   `POST /plugins/{slug}/collect` quando `auto_renew=true`. Atrás de proxy
   reverso no mesmo host, use uvicorn com `--proxy-headers` e
   `--forwarded-allow-ips` restrito ao proxy (ver `docs/DEPLOY.md`). `POST` de
-  mudança de estado com `Origin` de outro site é rejeitado (403); CSRF completo
-  fica para a Etapa 2. A autenticação da Etapa 2 é o pré-requisito para acesso
-  remoto.
+  mudança de estado com `Origin` de outro site é rejeitado (403); CSRF
+  double-submit vale em todos os `POST`, inclusive `/login` e `/logout`.
+  Quando `AUTH_ENABLED=true`, todas as rotas exigem sessão de operador exceto
+  `/health`, `/healthz`, `/login`, `/static/*` e `/favicon.ico`; a página
+  `/login` mostra o formulário e o topo exibe **Sair** quando autenticado.
 - O painel tem a seção **“Atualizações pendentes”** com estado por seguradora
   (não atualizada, atualização parcial, reconexão pendente, dados
   desatualizados, sem atualização), resumo amigável e ação por seguradora
@@ -701,6 +718,10 @@ DETECTADA → EM_ANALISE → AVISADA → REGULARIZADA
   a tela principal não exibe stack trace nem nome de portal.
 - Acessibilidade básica: labels associados, foco visível, contraste, tabela
   semântica.
+- Login (`/login`, `POST /logout`): página própria sem navegação lateral,
+  usuário/senha com labels associados e `autocomplete`, erro inline
+  (`role="alert"`), CSRF no formulário; com `AUTH_ENABLED=true` o topo mostra o
+  usuário e **Sair**. Sem inline JS/CSS.
 - Sem framework de frontend/build step. CSS próprio e enxuto.
 
 ## 9. Comandos (após o scaffold)
@@ -718,6 +739,9 @@ uv run python -m corretor.cli purge-evidence  # aplica a retenção configurada
 uv run python -m corretor.cli purge-data    # aplica só a retenção do banco
 uv run python -m corretor.cli backup        # copia o SQLite (opcional: destino)
 uv run python -m corretor.cli plugins       # lista plugins e erros
+uv run python -m corretor.cli auth generate-env   # imprime AUTH_USERNAME/HASH/SESSION_SECRET para o .env
+uv run python -m corretor.cli auth set-password   # grava hash+segredo no keyring (AUTH_CREDENTIAL_SOURCE=keyring)
+uv run python -m corretor.cli auth status         # confere se o login do operador está configurado
 uv run python -m corretor.cli plugin new porto --name "Porto Seguro" --session  # cria plugin a partir do modelo
 uv run python -m corretor.cli plugin check porto   # valida prontidão (ou 'all' / --path)
 uv build                                    # wheel inclui migrations/templates/static/tools embutidos
@@ -746,7 +770,12 @@ habilitadas, uma falha em uma fonte gera `PARTIAL` e não regulariza o tipo que
 não foi verificado; a ausência só regulariza dentro da janela de 90 dias.
 
 Configuração por ambiente (`.env`): `ENVIRONMENT` (padrão `production`),
-`PANEL_LOCAL_ONLY`, `PANEL_ALLOWED_HOSTS`, `DATABASE_URL`,
+`PANEL_LOCAL_ONLY`, `PANEL_ALLOWED_HOSTS`, `AUTH_ENABLED` (padrão `false`),
+`AUTH_USERNAME`, `AUTH_CREDENTIAL_SOURCE` (`env|keyring`),
+`AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_KEYRING_SERVICE`,
+`AUTH_KEYRING_USERNAME`, `AUTH_SESSION_TTL_MINUTES` (padrão 480),
+`AUTH_LOGIN_MAX_ATTEMPTS` (padrão 5), `AUTH_LOGIN_LOCKOUT_SECONDS`
+(padrão 300), `DATABASE_URL`,
 `EVIDENCE_DIR`, `DISCOVERY_DIR`, `EVIDENCE_RETENTION_DAYS`,
 `SCREENSHOT_RETENTION_DAYS`, `ENABLE_SCHEDULER`, `SCHEDULER_HOUR`,
 `SCHEDULER_MINUTE`, `SCHEDULER_DAYS`, `TIMEZONE`, `STALE_AFTER_HOURS`,
@@ -862,6 +891,10 @@ menu acima; o estado é salvo quando a tela legada carregar.
   - filtros e exportação CSV;
   - loader de plugins descobre `demo`, ignora `_template` e isola plugin quebrado;
   - CSRF rejeita POST sem token/inválido e aceita header/campo válidos;
+  - com `AUTH_ENABLED=true`: rotas protegidas redirecionam para `/login`,
+    `/health`/`/healthz`/estáticos seguem públicos, login inválido/rate limit,
+    cookie `HttpOnly`/`SameSite=Lax`/`Secure` em HTTPS, expiração/troca de
+    senha e logout invalidam a sessão;
   - auditoria registra ator/diff/origem da coleta e retenção expurga dados antigos.
 - Testes de mutação de HTML entram junto com o primeiro adapter real.
 - CI (`.github/workflows/ci.yml`) roda lint, pytest, build, passo explícito de

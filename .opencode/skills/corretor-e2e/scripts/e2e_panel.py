@@ -22,6 +22,8 @@ from playwright.sync_api import expect, sync_playwright
 BASE = os.environ.get("PANEL_URL", "http://127.0.0.1:6061").rstrip("/")
 ALLOW_WRITES = os.environ.get("E2E_ALLOW_WRITES") == "1"
 HEADLESS = os.environ.get("E2E_HEADLESS") == "1"
+AUTH_USERNAME = os.environ.get("E2E_AUTH_USERNAME", "")
+AUTH_PASSWORD = os.environ.get("E2E_AUTH_PASSWORD", "")
 ROWS = "tr[id^='pendency-']"
 
 
@@ -68,6 +70,16 @@ def wait_collection_finished(page, timeout_s: float = 60.0) -> None:
     raise SystemExit("tempo esgotado aguardando a coleta pela UI terminar")
 
 
+def login_page(page) -> None:
+    page.goto(BASE + "/", wait_until="networkidle", timeout=60_000)
+    page.locator("#login-username").fill(AUTH_USERNAME)
+    page.locator("#login-password").fill(AUTH_PASSWORD)
+    page.get_by_role("button", name="Entrar").click()
+    page.wait_for_load_state("networkidle", timeout=30_000)
+    if "/login" in page.url:
+        raise SystemExit("login do operador falhou no E2E")
+
+
 def main() -> int:
     if not ALLOW_WRITES:
         raise SystemExit("Defina E2E_ALLOW_WRITES=1 e use um painel com banco temporário.")
@@ -76,6 +88,10 @@ def main() -> int:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         page.on("dialog", lambda dialog: dialog.accept())
+
+        if AUTH_USERNAME:
+            step("login do operador")
+            login_page(page)
 
         step("dashboard inicial")
         expected_open = export_count(page, "/export.csv", {"status": "ABERTAS"})
